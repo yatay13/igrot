@@ -69,19 +69,30 @@ export default function Tareas() {
   const mirarAvance = useCallback(async () => {
     setError(null);
     try {
-      const r = await fetch("/api/vectorizar", { headers: { "x-clave-de-tareas": clave } });
+      const r = await fetch("/api/vectorizar", { headers: { "x-clave-de-tareas": String(clave || "").trim() } });
       if (r.status === 404) {
         throw new Error(
           "La ruta no está habilitada. Falta poner la variable CLAVE_DE_TAREAS en Vercel " +
             "(y volver a desplegar para que tome efecto)."
         );
       }
-      if (r.status === 401) throw new Error("La clave no es la correcta.");
+      if (r.status === 401) {
+        // El servidor manda una pista que NO revela la clave (sólo si mide
+        // lo mismo). Sin eso, «la clave no es la correcta» no deja ningún
+        // camino para averiguar qué pasó.
+        let pista = "";
+        try {
+          pista = (await r.json())?.pista || "";
+        } catch {
+          /* si no vino JSON, el mensaje pelado alcanza */
+        }
+        throw new Error("La clave no es la correcta." + (pista ? " " + pista + "." : ""));
+      }
       const d = await r.json();
       if (d.error) throw new Error(d.error);
       setAvance(d.avance);
       try {
-        window.localStorage.setItem(RECORDAR, clave);
+        window.localStorage.setItem(RECORDAR, String(clave || "").trim());
       } catch {
         /* no se puede guardar: no importa */
       }
@@ -121,7 +132,7 @@ export default function Tareas() {
       try {
         const r = await fetch("/api/vectorizar", {
           method: "POST",
-          headers: { "Content-Type": "application/json", "x-clave-de-tareas": clave },
+          headers: { "Content-Type": "application/json", "x-clave-de-tareas": String(clave || "").trim() },
           // Doce por tanda. Ahora que las cartas se superponen de a cuatro
           // del lado del servidor, una tanda de doce son tres esperas, no
           // doce: entra holgada en el presupuesto y se ahorran viajes.
@@ -263,11 +274,22 @@ export default function Tareas() {
   const mirarAvanceR = useCallback(async () => {
     setErrorR(null);
     try {
-      const r = await fetch("/api/resumir", { headers: { "x-clave-de-tareas": clave } });
+      const r = await fetch("/api/resumir", { headers: { "x-clave-de-tareas": String(clave || "").trim() } });
       if (r.status === 404) {
         throw new Error("Falta poner CLAVE_DE_TAREAS en Vercel, o es muy corta.");
       }
-      if (r.status === 401) throw new Error("La clave no es la correcta.");
+      if (r.status === 401) {
+        // El servidor manda una pista que NO revela la clave (sólo si mide
+        // lo mismo). Sin eso, «la clave no es la correcta» no deja ningún
+        // camino para averiguar qué pasó.
+        let pista = "";
+        try {
+          pista = (await r.json())?.pista || "";
+        } catch {
+          /* si no vino JSON, el mensaje pelado alcanza */
+        }
+        throw new Error("La clave no es la correcta." + (pista ? " " + pista + "." : ""));
+      }
       const d = await r.json();
       if (d.error) throw new Error(d.error);
       setAvanceR(d.avance);
@@ -294,7 +316,7 @@ export default function Tareas() {
       try {
         const r = await fetch("/api/resumir", {
           method: "POST",
-          headers: { "Content-Type": "application/json", "x-clave-de-tareas": clave },
+          headers: { "Content-Type": "application/json", "x-clave-de-tareas": String(clave || "").trim() },
           body: JSON.stringify({ lote: 9 }),
         });
         const d = await r.json();
