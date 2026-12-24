@@ -26,15 +26,25 @@ const TEMAS_FRECUENTES_DESDE = 10;
 
 /** Los temas en dos grupos: los que sirven para filtrar y los muy específicos.
  *
- *  Después de cargar las 3.345 cartas sueltas hay 196 temas, y 126 de ellos
- *  tienen entre una y nueve cartas: `operación entebbe`, `Safed`, `psicología`.
- *  No están mal —son específicos de verdad— pero un desplegable de 196
- *  opciones no se puede usar, menos en un teléfono.
+ *  Al 25/12/2026 hay 199 temas y unos 130 tienen entre una y nueve cartas:
+ *  `operación entebbe`, `Safed`, `psicología`. No están mal —son específicos
+ *  de verdad— pero un desplegable de 199 opciones no se puede usar, menos en
+ *  un teléfono.
  *
  *  No se esconde ninguno: se agrupan. Los frecuentes quedan arriba, que es lo
  *  que uno busca el 95% de las veces, y los demás siguen ahí, a un scroll de
  *  distancia y con su encabezado. Esconder información correcta sería peor que
  *  ordenarla.
+ *
+ *  CADA GRUPO SE ORDENA POR LO QUE SIRVE EN ESE GRUPO (25/12). Los frecuentes
+ *  van por cantidad: el que tiene 1.660 cartas arriba de todo, porque ahí uno
+ *  elige entre pocos y quiere el más grande primero. Los específicos van por
+ *  orden alfabético, y ese es el arreglo: venían también por cantidad, o sea
+ *  ciento treinta etiquetas de una y dos cartas en un orden que para el que
+ *  mira es azar. Para encontrar `Safed` había que leerlas todas. En orden
+ *  alfabético se va derecho, y además el teclado del navegador salta a la
+ *  letra que uno aprieta, que en una lista de ciento treinta es la diferencia
+ *  entre usarla y no usarla.
  *
  *  `elegido` se agrega aunque no esté en la lista: si alguien tiene guardado un
  *  enlace con un tema que después se juntó con otro —acabamos de juntar 30— el
@@ -47,7 +57,14 @@ function agruparTemas(temas, elegido = "", desde = TEMAS_FRECUENTES_DESDE) {
     elegido && !estaElegido ? [...lista, { valor: elegido, n: null, suelto: true }] : lista;
 
   const frecuentes = completa.filter((t) => (t.n || 0) >= desde);
-  const especificos = completa.filter((t) => (t.n || 0) < desde);
+  // `localeCompare` con "es" y no el orden de bytes: si no, `ávoda` cae
+  // después de `zapatos` y las mayúsculas se agrupan aparte, con lo cual
+  // `Safed` quedaría lejos de `salud`.
+  const especificos = completa
+    .filter((t) => (t.n || 0) < desde)
+    .sort((a, b) =>
+      String(a.valor).localeCompare(String(b.valor), "es", { sensitivity: "base" })
+    );
 
   if (!completa.length) return [];
   if (!frecuentes.length || !especificos.length) {
@@ -1390,12 +1407,26 @@ function Resultado({
       id={`c-${carta.id}`}
       aria-current={enfocada ? "true" : undefined}
     >
+      {/* EL TÍTULO TIENE QUE DISTINGUIR UNA CARTA DE OTRA.
+          El 45% de las cartas no tiene número y el 42% no tiene destinatario,
+          así que cuando faltaban los dos el título era la palabra «Carta» y
+          nada más: una página de veinte resultados con veinte títulos
+          idénticos. El número sigue siendo lo primero cuando está; si no
+          está, se usa la fecha, y si tampoco hay fecha, el tomo y la página,
+          que es como se la busca en el libro impreso. */}
       <h2>
         Carta
         {carta.numero_carta ? (
           <>
             {" "}
             <bdi>{carta.numero_carta}</bdi>
+          </>
+        ) : fecha ? (
+          <> del {fecha}</>
+        ) : libro && carta.pagina_inicio != null ? (
+          <>
+            {" · "}
+            {nombreDeTomo(libro)}, pág. {carta.pagina_inicio}
           </>
         ) : null}
         {carta.destinatario ? (
