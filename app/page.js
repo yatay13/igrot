@@ -1413,7 +1413,13 @@ function Resultado({
           nada más: una página de veinte resultados con veinte títulos
           idénticos. El número sigue siendo lo primero cuando está; si no
           está, se usa la fecha, y si tampoco hay fecha, el tomo y la página,
-          que es como se la busca en el libro impreso. */}
+          que es como se la busca en el libro impreso.
+
+          `esTomoImpreso` y no `libro` a secas: en la colección de cartas
+          sueltas la página es siempre 1 o 3 —no vienen de un volumen— así que
+          poner «pág. 1» era peor que no poner nada, porque además de no
+          distinguir una carta de otra daba un dato falso. Ahí se prefiere el
+          año a secas, y si tampoco hay año, el título queda corto y listo. */}
       <h2>
         Carta
         {carta.numero_carta ? (
@@ -1423,7 +1429,9 @@ function Resultado({
           </>
         ) : fecha ? (
           <> del {fecha}</>
-        ) : libro && carta.pagina_inicio != null ? (
+        ) : carta.anio_gregoriano ? (
+          <> de {carta.anio_gregoriano}</>
+        ) : esTomoImpreso(libro) && carta.pagina_inicio != null ? (
           <>
             {" · "}
             {nombreDeTomo(libro)}, pág. {carta.pagina_inicio}
