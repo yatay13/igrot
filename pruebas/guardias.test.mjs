@@ -411,12 +411,29 @@ describe("huellaDelVisitante()", () => {
     assert.ok(/^[0-9a-f]+$/.test(h), h);
   });
 
-  test("de `x-forwarded-for` toma la primera, que es el visitante", () => {
+  test("de `x-forwarded-for` toma la ÚLTIMA, no la primera", () => {
+    // ESTE TEST DECÍA LO CONTRARIO, Y ESTABA MAL. Daba por bueno quedarse
+    // con la PRIMERA dirección de la lista, que es exactamente la parte que
+    // puede inventar quien llama: Vercel no borra lo que viene, le agrega la
+    // dirección real detrás. Con eso, mandar un número distinto en cada
+    // pedido alcanzaba para que cada uno pareciera una persona nueva y el
+    // techo del día no se alcanzara nunca.
+    //
+    // La última de la cadena es la que agregó el servidor más cercano, que
+    // es el único eslabón que no eligió quien llama.
     const sola = huellaDelVisitante(con({ "x-forwarded-for": "190.1.2.3" }));
-    const conProxies = huellaDelVisitante(
-      con({ "x-forwarded-for": "190.1.2.3, 10.0.0.1, 172.16.0.9" })
+    const conBasuraAdelante = huellaDelVisitante(
+      con({ "x-forwarded-for": "10.0.0.1, 172.16.0.9, 190.1.2.3" })
     );
-    assert.equal(sola, conProxies);
+    assert.equal(sola, conBasuraAdelante);
+  });
+
+  test("lo que pone Vercel le gana a lo que vino de afuera", () => {
+    const soloVercel = huellaDelVisitante(con({ "x-real-ip": "190.1.2.3" }));
+    const conInventada = huellaDelVisitante(
+      con({ "x-forwarded-for": "6.6.6.6", "x-real-ip": "190.1.2.3" })
+    );
+    assert.equal(soloVercel, conInventada);
   });
 
   test("sin ninguna cabecera devuelve null, y entonces no se frena a nadie", () => {
