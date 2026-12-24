@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 // Tres veces seguidas estuvimos discutiendo si un arreglo estaba en Vercel o
 // no, mirando de refilón otras respuestas. Con esto se abre la dirección y se
 // lee la fecha: si es vieja, el despliegue no pasó, y no hay más que hablar.
-const PUBLICADO = "2026-12-25 · todas las cartas con resumen en castellano y con temas";
+const PUBLICADO = "2026-12-25 · la vectorizacion ve el castellano y las cartas con el vector viejo";
 
 export async function GET() {
   return Response.json(
@@ -55,6 +55,11 @@ export async function GET() {
         todas_las_cartas_con_resumen_en_castellano: true,
         todas_las_cartas_con_temas: true,
         vocabulario_de_temas_sin_etiquetas_nuevas: true,
+        // 25/12, segunda vuelta. El detector de «qué falta vectorizar» sólo
+        // veía 458 de 1.360 cartas, y del castellano no miraba nada.
+        vectores_viejos_detectados_por_md5: true,
+        vectorizacion_del_castellano: true,
+        clave_de_tareas_recordada: true,
       },
     },
     { headers: { "Cache-Control": "no-store" } }
