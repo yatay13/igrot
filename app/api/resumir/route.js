@@ -78,12 +78,30 @@ function mismaClave(a, b) {
 
 /** El portero. Sin `CLAVE_DE_TAREAS` puesta, la ruta no existe. */
 function noPuedePasar(pedido) {
-  const esperada = process.env.CLAVE_DE_TAREAS;
+  const esperada = String(process.env.CLAVE_DE_TAREAS ?? "").trim();
+  // Sin la variable puesta, la ruta no existe. A propósito: un 404 no le
+  // cuenta a nadie que acá hay algo protegido.
   if (!esperada || esperada.length < 16) {
     return Response.json({ error: "no existe" }, { status: 404 });
   }
-  if (!mismaClave(pedido.headers.get("x-clave-de-tareas"), esperada)) {
-    return Response.json({ error: "clave incorrecta" }, { status: 401 });
+
+  // EL `trim()` NO ES COSMÉTICO. Al copiar el valor desde el panel de Vercel
+  // se pega muy fácil un espacio o un salto de línea invisible al final, y
+  // como la comparación exige que las dos claves midan igual, esa clave
+  // correcta se rechazaba sin que nada explicara por qué. Pasó de verdad.
+  const recibida = String(pedido.headers.get("x-clave-de-tareas") ?? "").trim();
+
+  if (!mismaClave(recibida, esperada)) {
+    // UNA PISTA QUE NO REVELA LA CLAVE. No se dice cuánto mide ni qué letras
+    // tiene: sólo SI mide lo mismo. Con eso alcanza para distinguir los dos
+    // errores que de verdad pasan, y no le sirve a nadie para adivinarla.
+    const pista =
+      recibida.length === 0
+        ? "no llegó ninguna clave en la cabecera"
+        : recibida.length !== esperada.length
+        ? "la clave que llegó tiene otro largo que la de Vercel: lo más común es que se haya copiado de más (un espacio o un renglón en blanco) o que sea el valor de otra variable"
+        : "la clave mide lo mismo pero no es igual: fijate que sea el valor del entorno Production, y que después de cambiarla en Vercel hayas vuelto a desplegar";
+    return Response.json({ error: "clave incorrecta", pista }, { status: 401 });
   }
   return null;
 }
