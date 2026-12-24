@@ -6,8 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "node --test pruebas/",
-    "test:ver": "node --test --test-reporter=spec pruebas/"
+    "test": "node --test \"pruebas/*.test.mjs\"",
+    "test:ver": "node --test --test-reporter=spec \"pruebas/*.test.mjs\""
   },
   "dependencies": {
     "next": "14.2.35",
