@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 // Tres veces seguidas estuvimos discutiendo si un arreglo estaba en Vercel o
 // no, mirando de refilón otras respuestas. Con esto se abre la dirección y se
 // lee la fecha: si es vieja, el despliegue no pasó, y no hay más que hablar.
-const PUBLICADO = "2026-12-25 · la vectorizacion ve el castellano y las cartas con el vector viejo";
+const PUBLICADO = "2026-12-25 · seguridad: pedidos de otros sitios, techo real por visitante y clave aparte para escribir";
 
 export async function GET() {
   return Response.json(
@@ -60,6 +60,10 @@ export async function GET() {
         vectores_viejos_detectados_por_md5: true,
         vectorizacion_del_castellano: true,
         clave_de_tareas_recordada: true,
+        // 25/12, vuelta de seguridad.
+        pedidos_de_otros_sitios_cortados: true,
+        techo_por_visitante_no_falsificable: true,
+        clave_aparte_para_escribir: true,
       },
     },
     { headers: { "Cache-Control": "no-store" } }
