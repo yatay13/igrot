@@ -1534,7 +1534,14 @@ function Resultado({
         )}
       </div>
 
-      <p className={carta.resumen_es ? "resumen" : "resumen vacio"}>
+      {/* `dir="auto"` y no `dir="ltr"`: casi todos los resúmenes están en
+          castellano, pero las 257 cartas del tomo 12 que entraron el 25/12
+          llevan como resumen provisorio la línea que el propio índice del
+          libro le pone a cada carta, y esa está en hebreo. Sin esto, el
+          navegador las arma de izquierda a derecha y la puntuación termina
+          del lado equivocado. Con `auto` mira la primera letra fuerte y
+          acomoda cada resumen según lo que de verdad dice. */}
+      <p className={carta.resumen_es ? "resumen" : "resumen vacio"} dir="auto">
         {carta.resumen_es ? (
           <Resaltado texto={carta.resumen_es} palabras={palabras} />
         ) : (
