@@ -786,6 +786,64 @@ const POR_LLAMADA_MS = Number(process.env.TRADUCIR_POR_LLAMADA_MS) || 22000;
  *  volvían cortadas a la mitad sin avisar. Ahora cada tramo entra holgado, y
  *  de paso cada pedido termina rápido.
  */
+/** Le pide a Gemini que genere texto y devuelve lo que contestó.
+ *
+ *  La usa `/api/resumir` para los resúmenes y los temas que faltan. La
+ *  traducción NO pasa por acá y tiene su propio camino: lo que ella produce
+ *  va a la pantalla de cualquiera, así que lleva control de eco, reintentos
+ *  por modelo y un diario de intentos. Esto otro lo dispara Ariel desde
+ *  `/tareas` con la clave, de a tandas, y si una carta falla se reintenta en
+ *  la tanda siguiente: no hace falta la misma maquinaria.
+ *
+ *  Pide la respuesta como JSON (`responseMimeType`) para no tener que
+ *  adivinar dónde empieza y dónde termina en un texto suelto.
+ */
+export async function generarJson(prompt, apiKey, ms = 20000) {
+  const { texto: candidatos } = await modelos(apiKey);
+  if (!candidatos?.length) throw new Error("Gemini no ofrece modelos de texto");
+
+  let ultimo = "sin intentos";
+  for (const modelo of candidatos.slice(0, 3)) {
+    try {
+      const r = await fetch(`${GEMINI}/models/${modelo}:generateContent`, {
+        method: "POST",
+        headers: cabeceraDeGemini(apiKey),
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: {
+            temperature: 0.2,
+            maxOutputTokens: 1024,
+            responseMimeType: "application/json",
+          },
+        }),
+        signal: señalConTiempo(ms),
+      });
+      if (!r.ok) {
+        // 429 es la cuota del día: insistir con otro modelo no ayuda y
+        // además gasta tiempo de la tanda.
+        if (r.status === 429) throw new Error("429 sin cuota");
+        ultimo = `HTTP ${r.status}`;
+        continue;
+      }
+      const datos = await r.json();
+      const salida = (datos?.candidates?.[0]?.content?.parts || [])
+        .map((p) => p.text || "")
+        .join("")
+        .trim();
+      if (!salida) {
+        ultimo = "respuesta vacía";
+        continue;
+      }
+      return { salida, modelo };
+    } catch (e) {
+      const msj = String(e?.message || e);
+      if (/429|quota|RESOURCE_EXHAUSTED/i.test(msj)) throw e;
+      ultimo = limpiarMensaje(msj, apiKey).slice(0, 120);
+    }
+  }
+  throw new Error(`no pude generar: ${ultimo}`);
+}
+
 export async function traducir(texto, idioma, apiKey, parte = 1, total = 1, visitante = null) {
   // Igual que arriba, antes de gastar. Acá el corte sí se le muestra a la
   // persona: no hay manera de traducir «a medias».
