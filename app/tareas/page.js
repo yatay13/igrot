@@ -230,6 +230,100 @@ export default function Tareas() {
     if (quieroParar.current) anotar("parado a mano");
   }
 
+  // -------------------------------------------------------------------------
+  //  LA SEGUNDA TAREA: LOS RESÚMENES Y LOS TEMAS QUE FALTAN
+  //
+  //  Vive en esta misma página y usa la MISMA clave, porque el portero de las
+  //  dos rutas es el mismo. Se deja aparte de la vectorización —su propio
+  //  estado, su propio bucle— para no tocar lo que ya funciona.
+  // -------------------------------------------------------------------------
+  const [avanceR, setAvanceR] = useState(null);
+  const [corriendoR, setCorriendoR] = useState(false);
+  const [errorR, setErrorR] = useState(null);
+  const [hechasR, setHechasR] = useState(0);
+  const [rechazados, setRechazados] = useState([]);
+  const quieroPararR = useRef(false);
+
+  const mirarAvanceR = useCallback(async () => {
+    setErrorR(null);
+    try {
+      const r = await fetch("/api/resumir", { headers: { "x-clave-de-tareas": clave } });
+      if (r.status === 404) {
+        throw new Error("Falta poner CLAVE_DE_TAREAS en Vercel, o es muy corta.");
+      }
+      if (r.status === 401) throw new Error("La clave no es la correcta.");
+      const d = await r.json();
+      if (d.error) throw new Error(d.error);
+      setAvanceR(d.avance);
+      return d.avance;
+    } catch (e) {
+      setErrorR(String(e.message || e));
+      return null;
+    }
+  }, [clave]);
+
+  async function empezarResumenes() {
+    quieroPararR.current = false;
+    setCorriendoR(true);
+    setErrorR(null);
+    setHechasR(0);
+
+    const primero = await mirarAvanceR();
+    if (!primero) return setCorriendoR(false);
+
+    let hechas = 0;
+    let vueltasSinAvanzar = 0;
+
+    while (!quieroPararR.current) {
+      try {
+        const r = await fetch("/api/resumir", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-clave-de-tareas": clave },
+          body: JSON.stringify({ lote: 9 }),
+        });
+        const d = await r.json();
+        if (d.error) throw new Error(d.error);
+
+        if (d.avance) setAvanceR(d.avance);
+        if (d.temasRechazados?.length) {
+          setRechazados((v) => [...new Set([...v, ...d.temasRechazados])].slice(0, 40));
+        }
+        for (const p of d.problemas || []) anotar(`⚠️ resumen ${p.id}: ${p.por}`);
+
+        if (d.terminado) {
+          anotar("no queda ninguna carta sin resumen ni temas");
+          break;
+        }
+
+        hechas += d.hechas || 0;
+        setHechasR(hechas);
+
+        if (d.cuotaDelDia) {
+          setErrorR(
+            "Se agotó la cuota diaria de Gemini. Lo hecho está guardado: " +
+              "mañana apretá Empezar y sigue desde acá."
+          );
+          anotar("resúmenes: se agotó la cuota del día · paro");
+          break;
+        }
+
+        // El mismo seguro que la vectorización: si dos vueltas seguidas no
+        // escriben ni un resumen, insistir no está sirviendo.
+        vueltasSinAvanzar = d.hechas > 0 ? 0 : vueltasSinAvanzar + 1;
+        if (vueltasSinAvanzar >= 3) {
+          setErrorR("Tres vueltas seguidas sin escribir nada. Paro para no insistir al pedo.");
+          break;
+        }
+      } catch (e) {
+        setErrorR(String(e.message || e));
+        break;
+      }
+    }
+
+    setCorriendoR(false);
+    if (quieroPararR.current) anotar("resúmenes: parado a mano");
+  }
+
   const faltan = (avance?.faltan || 0) + (avance?.viejos || 0);
   const hechoDeEstaVuelta =
     faltabanAlEmpezar && faltabanAlEmpezar > 0
@@ -351,6 +445,94 @@ export default function Tareas() {
               <ol className="diario">
                 {diario.map((l, i) => (
                   <li key={i}>{l}</li>
+                ))}
+              </ol>
+            </details>
+          )}
+        </section>
+
+        <section className="carta">
+          <h2>Resúmenes y temas que faltan</h2>
+          <p className="resumen">
+            Le escribe el resumen en castellano y le pone los temas a las cartas que no
+            los tienen. Los temas salen de una lista cerrada de las que ya existen en el
+            corpus: el modelo elige de esa lista y la base descarta cualquier etiqueta
+            que no esté, así que el filtro de temas no se vuelve a llenar de variantes
+            mal escritas. Usa la misma clave de arriba.
+          </p>
+
+          <div className="acciones">
+            <button
+              type="button"
+              onClick={mirarAvanceR}
+              disabled={!clave || corriendoR}
+            >
+              Ver cuánto falta
+            </button>
+            <button
+              type="button"
+              className="principal"
+              onClick={empezarResumenes}
+              disabled={!clave || corriendoR}
+            >
+              {corriendoR ? "Trabajando…" : "Empezar"}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                quieroPararR.current = true;
+              }}
+              disabled={!corriendoR}
+            >
+              Parar
+            </button>
+          </div>
+
+          {errorR && <div className="aviso mal">{errorR}</div>}
+
+          {avanceR && (
+            <>
+              <div className="cuentas">
+                <span>
+                  <b>{(avanceR.sin_resumen ?? 0).toLocaleString("es-AR")}</b> sin resumen
+                </span>
+                <span>
+                  <b>{(avanceR.sin_temas ?? 0).toLocaleString("es-AR")}</b> sin temas
+                </span>
+                <span>
+                  <b>{(avanceR.pendientes ?? 0).toLocaleString("es-AR")}</b> pendientes
+                </span>
+                <span>
+                  <b>{(avanceR.total ?? 0).toLocaleString("es-AR")}</b> cartas
+                </span>
+              </div>
+
+              {corriendoR && (
+                <p className="nota-chica">{hechasR} carta(s) en esta vuelta</p>
+              )}
+
+              {Number(avanceR.pendientes || 0) === 0 && !corriendoR && (
+                <p className="aviso">
+                  Todas las cartas tienen resumen y temas. Después de esto conviene
+                  vectorizar las que entraron, con el panel de arriba.
+                </p>
+              )}
+            </>
+          )}
+
+          {rechazados.length > 0 && (
+            <details className="filtros">
+              <summary>
+                Temas que el modelo propuso y la base descartó ({rechazados.length})
+              </summary>
+              <p className="nota-chica">
+                No están en el vocabulario, así que no se guardaron. Si alguno es una
+                etiqueta que de verdad falta, se agrega a mano a{" "}
+                <code>vocabulario_de_temas</code> y se vuelve a correr.
+              </p>
+              <ol className="diario">
+                {rechazados.map((t, i) => (
+                  <li key={i}>{t}</li>
                 ))}
               </ol>
             </details>
