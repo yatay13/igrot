@@ -194,12 +194,12 @@ select 7, 3, '  ¿anon puede escribir limites?',
 insert into seg
 select 7, 4, '  los límites puestos hoy',
        coalesce((select string_agg(x.t, ' · ') from (
-          select servicio || ': ' || tope::text as t
-          from limites order by servicio) x), 'la tabla está vacía: no hay ningún tope puesto'), ''
+          select servicio || ': ' || por_dia::text as t
+          from limites order by servicio) x), 'la tabla está vacía: no hay ningún por_dia puesto'), ''
 where exists (select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace
               where n.nspname = 'public' and c.relname = 'limites')
   and exists (select 1 from information_schema.columns
-              where table_schema='public' and table_name='limites' and column_name='tope');
+              where table_schema='public' and table_name='limites' and column_name='por_dia');
 
 -- ---------------------------------------------------------------------------
 --  8 · RESUMEN
