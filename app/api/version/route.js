@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 // Tres veces seguidas estuvimos discutiendo si un arreglo estaba en Vercel o
 // no, mirando de refilón otras respuestas. Con esto se abre la dirección y se
 // lee la fecha: si es vieja, el despliegue no pasó, y no hay más que hablar.
-const PUBLICADO = "2026-12-25 · seguir leyendo por el tomo cuando una carta quedó cortada";
+const PUBLICADO = "2026-12-25 · entró el tomo 12: la colección completa, 32 tomos";
 
 export async function GET() {
   return Response.json(
@@ -45,6 +45,8 @@ export async function GET() {
         pagina_solo_en_tomos_impresos: true,
         titulo_por_tema_cuando_no_hay_mas_datos: true,
         seguir_leyendo_por_el_tomo: true,
+        tomo_12_cargado: true,
+        resumen_en_hebreo_bien_orientado: true,
       },
     },
     { headers: { "Cache-Control": "no-store" } }
