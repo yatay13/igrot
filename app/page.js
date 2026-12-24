@@ -1446,6 +1446,13 @@ function Resultado({
             {" · "}
             {nombreDeTomo(libro)}, pág. {carta.pagina_inicio}
           </>
+        ) : carta.temas?.[0] ? (
+          // Último recurso, y hace falta: contadas en la base, 1151 cartas no
+          // tienen número usable ni fecha ni año, así que el título era la
+          // palabra «Carta» y nada más. De esas, 1134 sí tienen tema. El tema
+          // no dice cuál carta es, pero dice de qué habla, que es lo que el
+          // lector está buscando cuando mira una lista de resultados.
+          <> sobre {carta.temas[0]}</>
         ) : null}
         {carta.destinatario ? (
           <>
