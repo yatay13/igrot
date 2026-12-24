@@ -1419,10 +1419,20 @@ function Resultado({
           sueltas la página es siempre 1 o 3 —no vienen de un volumen— así que
           poner «pág. 1» era peor que no poner nada, porque además de no
           distinguir una carta de otra daba un dato falso. Ahí se prefiere el
-          año a secas, y si tampoco hay año, el título queda corto y listo. */}
+          año a secas, y si tampoco hay año, el título queda corto y listo.
+
+          EL NÚMERO VALE LO MISMO SÓLO EN LOS TOMOS IMPRESOS.
+          Contado en la base: en los 31 tomos hay 5760 cartas con número y
+          CERO repetidos dentro de un tomo, así que ahí el número identifica
+          la carta. En las sueltas hay 508 con número pero sólo 43 números
+          distintos, y 478 de esas 508 comparten el número con otra: lo que
+          se guardó no es el número de la carta en la colección sino su
+          posición dentro del recorte del que salió. Mostrarlo ponía
+          «Carta א» en 136 cartas distintas, que es justo lo que el título
+          tiene que evitar. En las sueltas se salta al siguiente dato. */}
       <h2>
         Carta
-        {carta.numero_carta ? (
+        {esTomoImpreso(libro) && carta.numero_carta ? (
           <>
             {" "}
             <bdi>{carta.numero_carta}</bdi>
@@ -1452,7 +1462,13 @@ function Resultado({
             <bdi dir="rtl">{libro.anios_hebreos}</bdi>
           </span>
         )}
-        {carta.pagina_inicio != null && <span>pág. {carta.pagina_inicio}</span>}
+        {/* Misma razón que en el título: en las sueltas la página es la del
+            recorte, no la del tomo, y hay 16 cartas donde la página final es
+            menor que la inicial. Un dato que no se puede usar para buscar la
+            carta en ningún libro es mejor no darlo. */}
+        {esTomoImpreso(libro) && carta.pagina_inicio != null && (
+          <span>pág. {carta.pagina_inicio}</span>
+        )}
         {fecha && <span>{fecha}</span>}
         {!fecha && carta.anio_gregoriano && <span>{carta.anio_gregoriano}</span>}
         {hebrea && (
