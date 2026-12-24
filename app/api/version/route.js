@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 // Tres veces seguidas estuvimos discutiendo si un arreglo estaba en Vercel o
 // no, mirando de refilón otras respuestas. Con esto se abre la dirección y se
 // lee la fecha: si es vieja, el despliegue no pasó, y no hay más que hablar.
-const PUBLICADO = "2026-12-24 · revisión completa: tomos, celular, vista previa y el test que fallaba";
+const PUBLICADO = "2026-12-25 · seguridad de la base, etiquetas limpias y fichas que se distinguen";
 
 export async function GET() {
   return Response.json(
@@ -35,6 +35,11 @@ export async function GET() {
         mapa_del_sitio: true,
         atajos_escondidos_en_celular: true,
         banco_de_pruebas_completo: true,
+        // 25/12: lo que salió de cerrar la revisión.
+        escritura_cerrada_para_anon: true,
+        etiquetas_de_tema_limpias: true,
+        temas_especificos_en_orden_alfabetico: true,
+        fichas_con_titulo_que_distingue: true,
       },
     },
     { headers: { "Cache-Control": "no-store" } }
