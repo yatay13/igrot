@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 // Tres veces seguidas estuvimos discutiendo si un arreglo estaba en Vercel o
 // no, mirando de refilón otras respuestas. Con esto se abre la dirección y se
 // lee la fecha: si es vieja, el despliegue no pasó, y no hay más que hablar.
-const PUBLICADO = "2026-12-25 · seguridad: pedidos de otros sitios, techo real por visitante y clave aparte para escribir";
+const PUBLICADO = "2026-12-25 · queda anotado con qué modelo se hizo cada vector, y se prefiere el del corpus";
 
 export async function GET() {
   return Response.json(
@@ -64,6 +64,10 @@ export async function GET() {
         pedidos_de_otros_sitios_cortados: true,
         techo_por_visitante_no_falsificable: true,
         clave_aparte_para_escribir: true,
+        // 25/12, los vectores. Dos modelos de embeddings son dos idiomas: si se
+        // mezclan, la búsqueda no falla, se vuelve inútil sin avisar.
+        modelo_de_embeddings_anotado: true,
+        se_prefiere_el_modelo_del_corpus: true,
       },
     },
     { headers: { "Cache-Control": "no-store" } }
