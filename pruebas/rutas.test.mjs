@@ -448,6 +448,91 @@ describe("/api/carta", () => {
     // y no pide el texto completo, que ya lo trae la búsqueda
     assert.ok(!/select=[^&]*\btexto\b/.test(decodeURIComponent(p.url)), p.url);
   });
+
+  // -------------------------------------------------------------------------
+  //  LAS CARTAS DE AL LADO
+  //
+  //  1.390 cartas del corpus (10,4%) son pedazos de otra: el OCR de los tomos
+  //  13 al 19 no leyó el ב"ה y el segmentador cortó por página. Fusionarlas
+  //  no se puede con seguridad, así que la salida es dejar seguir leyendo por
+  //  el tomo. Estos tests cuidan esa salida.
+  // -------------------------------------------------------------------------
+  describe("las cartas de al lado", () => {
+    /** Un Supabase que sabe de un tomo con tres cartas seguidas. */
+    function tomoDeTres() {
+      guion.tablas.cartas = ({ params }) => {
+        const orden = params.get("orden_en_libro") || "";
+        if (orden.startsWith("lt.")) return { cuerpo: [{ id: "igrot_14::a" }] };
+        if (orden.startsWith("gt.")) return { cuerpo: [{ id: "igrot_14::c" }] };
+        return {
+          cuerpo: [
+            { id: "igrot_14::b", libro_id: "igrot_14", orden_en_libro: 2, texto: CARTA_HEBREA },
+          ],
+        };
+      };
+    }
+
+    test("dice cuál viene antes y cuál después en el tomo", async () => {
+      tomoDeTres();
+      const r = await carta(get("/api/carta?id=igrot_14::b"));
+      const j = await r.json();
+      assert.equal(r.status, 200);
+      assert.equal(j.anterior, "igrot_14::a");
+      assert.equal(j.siguiente, "igrot_14::c");
+    });
+
+    test("pide las vecinas del MISMO tomo, no de todo el corpus", async () => {
+      tomoDeTres();
+      await carta(get("/api/carta?id=igrot_14::b"));
+      const vecinas = peticiones.filter((x) =>
+        decodeURIComponent(x.url).includes("orden_en_libro=")
+      );
+      assert.equal(vecinas.length, 2, "una para atrás y otra para adelante");
+      for (const v of vecinas) {
+        assert.ok(decodeURIComponent(v.url).includes("libro_id=eq.igrot_14"), v.url);
+        assert.ok(decodeURIComponent(v.url).includes("limit=1"), v.url);
+      }
+    });
+
+    test("sin orden_en_libro no gasta dos consultas de más", async () => {
+      guion.tablas.cartas = { cuerpo: [{ id: "igrot_1", libro_id: "igrot_1" }] };
+      const r = await carta(get("/api/carta?id=igrot_1"));
+      const j = await r.json();
+      assert.equal(j.anterior, null);
+      assert.equal(j.siguiente, null);
+      const vecinas = peticiones.filter((x) =>
+        decodeURIComponent(x.url).includes("orden_en_libro=")
+      );
+      assert.equal(vecinas.length, 0);
+    });
+
+    test("`con_texto=1` trae el texto; sin el parámetro, no", async () => {
+      tomoDeTres();
+      const r = await carta(get("/api/carta?con_texto=1&id=igrot_14::b"));
+      assert.equal((await r.json()).carta.texto, CARTA_HEBREA);
+      const p = peticiones.find((x) => x.url.includes("/rest/v1/cartas"));
+      assert.ok(/select=[^&]*\btexto\b/.test(decodeURIComponent(p.url)), p.url);
+    });
+
+    test("si falla la consulta de las vecinas, la carta se devuelve igual", async () => {
+      let primera = true;
+      guion.tablas.cartas = () => {
+        if (primera) {
+          primera = false;
+          return {
+            cuerpo: [{ id: "igrot_14::b", libro_id: "igrot_14", orden_en_libro: 2 }],
+          };
+        }
+        return { estado: 500, cuerpo: { message: "se cayó" } };
+      };
+      const r = await carta(get("/api/carta?id=igrot_14::b"));
+      assert.equal(r.status, 200, "la carta vale aunque no se sepan las vecinas");
+      const j = await r.json();
+      assert.equal(j.carta.id, "igrot_14::b");
+      assert.equal(j.anterior, null);
+      assert.equal(j.siguiente, null);
+    });
+  });
 });
 
 // ===========================================================================
