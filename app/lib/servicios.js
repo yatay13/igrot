@@ -65,17 +65,66 @@ const cabeceraDeGemini = (apiKey) => ({
  */
 function falloDeSupabase(estado, cuerpo) {
   const e = new Error(`Supabase ${estado}`);
-  e.detalle = limpiarMensaje(cuerpo, process.env.SUPABASE_KEY).slice(0, 500);
+  // LAS DOS CLAVES, NO UNA. Desde que las escrituras pueden ir con
+  // `SUPABASE_KEY_ESCRITURA` —que es mucho más poderosa que la de lectura—,
+  // taparle la boca sólo a la de lectura dejaría a la otra entrando a los
+  // registros de Vercel el día que PostgREST devuelva un error que la
+  // incluya. Se limpian las dos siempre.
+  e.detalle = limpiarMensaje(
+    cuerpo,
+    process.env.SUPABASE_KEY,
+    process.env.SUPABASE_KEY_ESCRITURA
+  ).slice(0, 500);
   e.estado = estado;
   return e;
 }
 
-/** Dónde está Supabase y con qué clave, revisado una sola vez. */
-function dondeEstaLaBase() {
+/** Las tres funciones de la base que ESCRIBEN en el corpus.
+ *
+ *  POR QUÉ ESTÁ ESCRITA ESTA LISTA. El 25/12 se le quitó a `anon` el permiso
+ *  de escribir en las tablas, y está bien. Pero estas tres son
+ *  `security definer`: corren con permisos de dueño y por diseño se saltean
+ *  todo eso. Y `anon` las puede ejecutar, porque es con lo que las llama el
+ *  sitio.
+ *
+ *  O sea que la clave `anon` —que no sirve para tocar ninguna tabla— alcanza
+ *  igual para llamarlas directo a PostgREST, sin pasar por ninguna ruta de
+ *  este sitio ni por la CLAVE_DE_TAREAS. Con eso se puede:
+ *
+ *    · reemplazar los vectores de cualquier carta por basura (el texto se
+ *      valida, el vector no), y romper la búsqueda por significado de a una
+ *      carta por vez, sin que se note;
+ *    · reescribir el resumen en castellano de cualquier carta.
+ *
+ *  LA SALIDA, Y POR QUÉ ES OPCIONAL. Si está puesta
+ *  `SUPABASE_KEY_ESCRITURA`, estas tres llamadas van con esa clave y las
+ *  demás siguen con la de siempre. Recién entonces se le puede quitar a
+ *  `anon` el permiso de ejecutarlas, y la puerta queda cerrada.
+ *
+ *  Sin esa variable, todo funciona exactamente como antes. Es a propósito:
+ *  un cambio de seguridad que rompe el sitio el día que se sube no es un
+ *  cambio de seguridad, es una caída.
+ */
+const FUNCIONES_QUE_ESCRIBEN = new Set([
+  "guardar_chunks_de_carta",
+  "guardar_resumen_de_carta",
+  "guardar_traduccion",
+]);
+
+/** Dónde está Supabase y con qué clave, revisado una sola vez.
+ *
+ *  `paraEscribir` elige la clave de escritura si está puesta. Si no, la de
+ *  siempre, y no cambia nada.
+ */
+function dondeEstaLaBase(paraEscribir = false) {
   const url = process.env.SUPABASE_URL;
-  const clave = process.env.SUPABASE_KEY;
-  if (!url || !clave) throw new Error("faltan SUPABASE_URL o SUPABASE_KEY");
-  return { base: url.replace(/\/$/, ""), clave };
+  const lectura = process.env.SUPABASE_KEY;
+  if (!url || !lectura) throw new Error("faltan SUPABASE_URL o SUPABASE_KEY");
+  const escritura = String(process.env.SUPABASE_KEY_ESCRITURA || "").trim();
+  return {
+    base: url.replace(/\/$/, ""),
+    clave: paraEscribir && escritura ? escritura : lectura,
+  };
 }
 
 /** `fetch` con tiempo máximo y con el error ya traducido.
@@ -102,6 +151,7 @@ async function pedirConTiempo(url, opciones, ms, queEra) {
       limpiarMensaje(
         `${queEra}: ${e?.message || e}`,
         process.env.SUPABASE_KEY,
+        process.env.SUPABASE_KEY_ESCRITURA,
         process.env.GEMINI_API_KEY
       )
     );
@@ -494,7 +544,7 @@ async function pedirleALaBase(url, opciones, tiempos = TIEMPOS_DE_INTENTO_MS) {
  *  visitante veinte segundos y después darle un error.
  */
 export async function rpc(nombre, argumentos, tiempos) {
-  const { base, clave } = dondeEstaLaBase();
+  const { base, clave } = dondeEstaLaBase(FUNCIONES_QUE_ESCRIBEN.has(nombre));
   const cuerpo = JSON.stringify(argumentos);
   const t0 = Date.now();
 

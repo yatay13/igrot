@@ -380,6 +380,51 @@ export function esUnTramoDeLaCarta(tramo, textoDeLaBase) {
 
 import { createHash } from "node:crypto";
 
+/** De qué dirección viene el pedido, mirando sólo lo que no se puede inventar.
+ *
+ *  ACÁ HABÍA UN AGUJERO, Y ERA EL QUE HACÍA INÚTIL AL TECHO POR VISITANTE.
+ *  La versión anterior leía `x-forwarded-for` primero y se quedaba con la
+ *  PRIMERA dirección de la lista:
+ *
+ *      pedido.headers.get("x-forwarded-for").split(",")[0]
+ *
+ *  Esa cabecera la puede mandar cualquiera. Vercel no la borra: le agrega la
+ *  dirección de verdad DETRÁS de lo que vino. Así que la lista termina siendo
+ *
+ *      <lo que inventó quien llama>, <la dirección real>
+ *
+ *  y quedarse con la primera es quedarse justo con la parte inventada. Para
+ *  saltear el techo del día alcanzaba con mandar un número distinto en cada
+ *  pedido: cada uno parecía una persona nueva y ninguno llegaba nunca al
+ *  tope. El techo contaba, pero contaba cualquier cosa.
+ *
+ *  EL ORDEN DE ABAJO ES EL ARREGLO:
+ *
+ *    1 · `x-vercel-forwarded-for` y `x-real-ip` las pone Vercel y las
+ *        PISA si venían de afuera. Son las únicas en las que se puede
+ *        confiar, y por eso van primero.
+ *    2 · Si no está ninguna —corriendo fuera de Vercel, por ejemplo— se cae
+ *        a `x-forwarded-for`, pero tomando la ÚLTIMA de la lista y no la
+ *        primera: la última es la que agregó el servidor que tenemos más
+ *        cerca, que es el único eslabón que no eligió quien llama.
+ *
+ *  `cf-connecting-ip` se sacó: este sitio no está detrás de Cloudflare, así
+ *  que esa cabecera sólo podía venir de afuera, y leerla era regalar otra
+ *  manera de inventarse una dirección.
+ */
+function deQueDireccionViene(pedido) {
+  const deVercel =
+    pedido.headers.get("x-vercel-forwarded-for") ||
+    pedido.headers.get("x-real-ip") ||
+    "";
+  const confiable = deVercel.split(",")[0].trim();
+  if (confiable) return confiable;
+
+  const cadena = pedido.headers.get("x-forwarded-for") || "";
+  const partes = cadena.split(",").map((x) => x.trim()).filter(Boolean);
+  return partes.length ? partes[partes.length - 1] : null;
+}
+
 /** Una huella estable del visitante, para el techo por persona.
  *
  *  POR QUÉ NO SE GUARDA LA IP. El techo por visitante necesita distinguir a
@@ -393,15 +438,74 @@ import { createHash } from "node:crypto";
  *  puede comparar contra una lista de IP conocidas calculada por fuera.
  */
 export function huellaDelVisitante(pedido) {
-  const cabecera =
-    pedido.headers.get("x-forwarded-for") ||
-    pedido.headers.get("x-real-ip") ||
-    pedido.headers.get("cf-connecting-ip") ||
-    "";
-  // `x-forwarded-for` puede traer varias direcciones separadas por coma: la
-  // primera es el visitante, las demás son los intermediarios.
-  const direccion = cabecera.split(",")[0].trim();
+  const direccion = deQueDireccionViene(pedido);
   if (!direccion) return null;
   const sal = process.env.SAL_DE_VISITANTES || "igrot";
   return createHash("sha256").update(`${sal}:${direccion}`).digest("hex").slice(0, 32);
+}
+
+// ---------------------------------------------------------------------------
+//  ¿ESTE PEDIDO LO MANDÓ OTRO SITIO?
+//
+//  EL AGUJERO QUE ESTO TAPA, medido el 25/12 contra el sitio publicado:
+//
+//      curl -X POST -H "Origin: https://sitio-malicioso.example" \
+//           .../api/buscar   ->  200
+//
+//  O sea: cualquier página de internet podía poner un `fetch` a /api/buscar o
+//  /api/traducir y hacer que CADA PERSONA que entrara a esa página gastara
+//  una llamada a Gemini de esta cuenta. El navegador le impide a esa página
+//  LEER la respuesta —eso lo hace CORS— pero el pedido llega igual, y el
+//  gasto ya está hecho. CORS protege los datos, no la billetera.
+//
+//  Y el techo por visitante no alcanza para esto: cuenta por dirección IP, y
+//  acá cada visitante del sitio ajeno trae la suya. Mil personas entrando a
+//  una página son mil IP distintas, todas por debajo del techo, gastando la
+//  cuota del día en minutos.
+//
+//  LA REGLA, Y POR QUÉ ES ESTA Y NO OTRA:
+//
+//    · Si el pedido NO trae `Origin`, pasa. Lo mandó curl, una app, un
+//      script, o es un GET del mismo sitio. Nada de eso es un navegador
+//      ejecutando la página de un tercero, que es lo único que queremos
+//      frenar. Bloquear acá rompería el uso legítimo desde afuera sin tapar
+//      ningún agujero: quien usa curl elige qué Origin mandar.
+//    · Si trae `Origin` y es este mismo sitio, pasa.
+//    · Si trae `Origin` y es otro, se corta.
+//
+//  El navegador pone `Origin` solo y no deja que la página lo falsifique: es
+//  justamente el caso que importa.
+//
+//  `ORIGENES_PERMITIDOS` existe por si algún día el sitio vive en dos
+//  dominios a la vez (el de Vercel y uno propio) y uno llama al otro.
+// ---------------------------------------------------------------------------
+export function vieneDeOtroSitio(pedido) {
+  const origen = pedido.headers.get("origin");
+  if (!origen) return false;
+
+  let deDonde;
+  try {
+    deDonde = new URL(origen).host;
+  } catch {
+    // Un `Origin` que ni siquiera es una dirección no lo manda un navegador.
+    return true;
+  }
+
+  const estesitio = pedido.headers.get("host");
+  if (estesitio && deDonde === estesitio) return false;
+
+  const permitidos = String(process.env.ORIGENES_PERMITIDOS || "")
+    .split(",")
+    .map((x) => x.trim())
+    .filter(Boolean);
+
+  return !permitidos.includes(deDonde);
+}
+
+/** La respuesta para ese caso. Un 403 corto y sin detalles. */
+export function noEsDeAca() {
+  return Response.json(
+    { error: "este pedido no salió del sitio" },
+    { status: 403 }
+  );
 }
