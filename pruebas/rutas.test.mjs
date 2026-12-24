@@ -115,7 +115,13 @@ describe("/api/buscar", () => {
     // Vercel la mataba a los 60 segundos y devolvía una página de error en
     // HTML, no en JSON. La página hacía `res.json()` y reventaba con
     // "Unexpected token 'A'". Con el tope, se corta sola y devuelve JSON.
-    const { TIEMPO_SUPABASE_MS } = await import("../app/lib/guardias.js");
+    // El tope no es el de UNA llamada: `pedirleALaBase` hace dos intentos, así
+    // que el presupuesto real es la suma de la lista. Se importa en vez de
+    // escribirla a mano, para que el día que cambien los tiempos este test no
+    // quede mintiendo.
+    const { TIEMPOS_DE_INTENTO_MS } = await import("../app/lib/servicios.js");
+    const presupuesto = TIEMPOS_DE_INTENTO_MS.reduce((a, b) => a + b, 0);
+
     guion.rpc.buscar_cartas = { demora: "nunca" };
     const empezo = Date.now();
     const r = await buscar(postJson("/api/buscar", { filtros: { libro: "igrot_1" } }));
@@ -123,7 +129,17 @@ describe("/api/buscar", () => {
     assert.equal(r.status, 500);
     const d = await r.json(); // lo central: es JSON, no una página de error
     assert.ok(d.error);
-    assert.ok(tardo < TIEMPO_SUPABASE_MS + 4000, `tardó ${tardo} ms`);
+    assert.ok(tardo < presupuesto + 4000, `tardó ${tardo} ms`);
+
+    // Y lo que el nombre del test promete: que todo eso entre en el tiempo que
+    // la ruta tiene declarado ante Vercel. Si alguien sube los reintentos sin
+    // mirar, es acá donde se tiene que enterar, y no con el sitio devolviendo
+    // una página de error en HTML.
+    const { maxDuration } = await import("../app/api/buscar/route.js");
+    assert.ok(
+      presupuesto + 4000 < maxDuration * 1000,
+      `los reintentos suman ${presupuesto} ms y la ruta declara ${maxDuration} s`,
+    );
   });
 
   test("el límite se recorta: 1.000.000.000 no llega a Postgres", async () => {
