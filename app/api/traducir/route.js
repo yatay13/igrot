@@ -14,14 +14,18 @@ import {
   huellaDelVisitante,
   idDeCarta,
   mensajeParaAfuera,
-  objeto,
-} from "../../lib/guardias.js";
+  objeto, noEsDeAca, vieneDeOtroSitio} from "../../lib/guardias.js";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 export async function POST(pedido) {
+  // Primero de todo, antes de tocar la base o a Gemini: si este
+  // pedido lo disparó la página de otro sitio, no se atiende. Ver
+  // `vieneDeOtroSitio` en guardias.js.
+  if (vieneDeOtroSitio(pedido)) return noEsDeAca();
+
   try {
     // EL TOPE DE TAMAÑO AHORA ESTÁ ANTES DE LEER, NO DESPUÉS.
     //
