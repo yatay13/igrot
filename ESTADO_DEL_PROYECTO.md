@@ -2566,3 +2566,130 @@ Todo esto es real y vale aparte del arreglo principal:
    la mandó PostgREST, con sus parámetros reales.
 3. **Si la medición y el síntoma se contradicen, la medición está mal.**
 4. Recién entonces, hipótesis.
+
+---
+
+## 16 · Diciembre 2026: los vectores, y con qué modelo se hacen
+
+### 16.1 El agujero del detector (hallazgo central de la tanda)
+
+`vectores_pendientes` decidía si los vectores de una carta estaban viejos
+**por posición del texto**: miraba si el principio del tramo guardado seguía
+apareciendo dentro del texto de la carta. Mientras el texto sólo crecía o se
+acomodaba, eso alcanzaba.
+
+Dejó de alcanzar el día que se corrigieron de golpe las letras árabes y
+cirílicas metidas en los resúmenes. Ese arreglo tocó **las dos cosas a la vez**
+—la carta y el tramo— así que volvieron a coincidir, mientras el embedding
+seguía siendo el del texto roto. El detector los veía iguales. Estaban mal.
+
+**Medido, no supuesto:** de las 902 cartas cuyo md5 no coincidía, el método
+viejo detectaba **0**. Pasó de ver 458 pendientes a ver 1.360.
+
+El arreglo (`sql/vectores_al_dia.sql`) compara por md5, y —esto es lo que
+evita el bucle infinito— `guardar_chunks_de_carta` **anota el md5 al guardar**.
+Sin eso, una carta se vectoriza, se guarda, y al minuto vuelve a aparecer como
+pendiente: gasta cuota para siempre sin avanzar nunca.
+
+### 16.2 El castellano nunca se revectorizaba
+
+Los 13.398 tramos en castellano los calculó Colab una vez y nadie los volvió a
+tocar, aunque los resúmenes y los temas cambiaran. Medido: 854 con el resumen
+cambiado, 3.497 con los temas cambiados, 458 sin tramo.
+
+De 4.385 aparentes, **8.728 tenían exactamente los mismos temas escritos en
+otro orden**. Rehacerlos habría sido gastar cuota para obtener el mismo vector,
+así que los temas se comparan como **conjunto ordenado** y no como texto.
+Quedaron 4.351 de verdad.
+
+### 16.3 Con qué modelo se hace cada vector
+
+El 25/12 el registro de /tareas mostró que estaba vectorizando con
+`gemini-embedding-2-preview`. El corpus se había hecho con otro.
+
+**Por qué importa.** Un vector no quiere decir nada por sí solo: quiere decir
+algo relativo a los demás vectores del mismo modelo. Dos modelos son dos
+idiomas. Si media biblioteca queda en uno y media en otro, la búsqueda **no
+falla con un error**: devuelve cosas que no tienen nada que ver, para siempre,
+sin que nadie se entere. Es la peor clase de falla que puede tener esto.
+
+**Se midió antes de tocar nada.** Similitud coseno entre pares de tramos:
+
+| | similitud media |
+|---|---|
+| hechos hoy, entre sí | 0,4782 |
+| hechos antes, entre sí | 0,5057 |
+| **cruzados** | **0,4651** |
+
+Si fueran idiomas distintos, la cruzada daría cerca de cero. **Son
+compatibles: esta vez zafamos.** Las normas también coincidían (rangos
+0,691–1,000 en los dos grupos).
+
+Zafar no es un plan, así que ahora:
+
+- `vectores_de_carta.modelo` dice con qué modelo se hizo cada carta.
+- `modelo_de_embeddings_del_corpus()` dice cuál manda, y `vectorYModelo` lo
+  pone **primero** en la lista. Se prefiere, no se obliga: si Google lo jubila,
+  se sigue con los demás. Quedarse sin vectorizar sería peor que mezclar,
+  porque eso se nota enseguida y esto no.
+- `avance_de_vectores()` devuelve `modelos_distintos`. **Mientras sea 0 ó 1,
+  el corpus habla un solo idioma.** Si pasa a 2, hay que mirar.
+
+Nada de esto cambió una firma: el nombre del modelo viaja adentro del jsonb que
+ya se mandaba. Cambiar la firma obliga a borrar la función y crear otra, y en
+el medio el sitio queda sin poder guardar.
+
+### 16.4 Seguridad, la vuelta del 25/12
+
+Lo que ya estaba bien y conviene no volver a revisar: las 24 tablas con RLS,
+ninguna función `security definer` sin `search_path`, `anon` sin INSERT /
+UPDATE / DELETE en ninguna tabla, CSP estricto, HSTS de 2 años,
+`frame-ancestors 'none'`, y ninguna clave filtrada al HTML.
+
+Dos agujeros **reales**, medidos contra el sitio publicado:
+
+1. **Cualquier sitio podía gastar la cuota de Gemini.** `POST /api/buscar` con
+   `Origin: https://sitio-malicioso.example` devolvía **200**. El navegador le
+   impide leer la respuesta, pero el pedido llega y el gasto ya está hecho:
+   CORS protege los datos, no la billetera. Y el techo por visitante no servía,
+   porque cada visitante del otro sitio trae su propia IP. Ahora las cuatro
+   rutas cortan **antes** de tocar la base o Gemini: 403.
+2. **El techo por visitante se podía saltear.** Leía `x-forwarded-for` y tomaba
+   la **primera** entrada, que es la que inventa quien llama: Vercel no la
+   borra, le agrega la real detrás. Mandando un número distinto cada vez, cada
+   pedido parecía una persona nueva. Ahora sólo cree en las cabeceras que pone
+   Vercel.
+
+Un tercero **encontrado y no cerrado a propósito**: las tres funciones que
+escriben las puede ejecutar `anon`, y al ser `security definer` se saltean todo
+lo revocado. Cerrarlo dejaría al sitio sin poder guardar nada. La salida está
+programada y apagada: poner `SUPABASE_KEY_ESCRITURA` en Vercel y recién
+entonces correr `sql/cerrar_las_funciones_de_escritura.sql`, que **se niega a
+correr hasta que alguien lo lea**.
+
+### 16.5 La cuota de Gemini, y una trampa que cuesta plata
+
+La vectorización para por `HTTP 429 · se agotó la cuota DEL DÍA`. No es un
+error del sitio: la cuota diaria vuelve cuando Google la renueva, cerca de las
+5 de la mañana de Buenos Aires.
+
+**Dos pestañas de /tareas abiertas a la vez compiten por la misma cuota.** No
+rompen nada —`guardar_chunks_de_carta` borra e inserta en una transacción— pero
+pueden darse la misma carta y duplicar el trabajo, y sobre todo agotan la cuota
+al doble de velocidad. Una sola pestaña por vez.
+
+### 16.6 Lo que quedó sin hacer
+
+- **1.462 cartas cuyo texto empieza a mitad de frase.** Posibles fragmentos que
+  la fusión no detectó. Sin mirar todavía.
+- La carpeta `מתורגמות` y el tomo תשל"ט, sin ingerir.
+- 1.411 cartas sin año gregoriano.
+- 73 cartas con cirílico en el cuerpo, dejadas a propósito (son citas).
+- 40 archivos sueltos en la raíz del repo.
+
+### 16.7 Una corrección que sigue en pie
+
+El 24/12 se reportó que **503 cartas tenían el año gregoriano mal**. **Era
+falso.** La premisa (que el año del nombre del archivo es el año de la carta)
+estaba equivocada. `heb_a_gregoriana(dia, mes, anio)` reproduce **2.648 de
+2.659** fechas guardadas. No hay nada que arreglar ahí.
