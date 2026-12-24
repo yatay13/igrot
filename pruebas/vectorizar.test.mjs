@@ -689,3 +689,66 @@ describe("vectorizar el castellano", () => {
     }
   });
 });
+
+// ===========================================================================
+//  LA CLAVE CON ESPACIOS PEGADOS
+//
+//  Pasó de verdad: Ariel copió el valor desde el panel de Vercel, lo pegó, y
+//  el sitio le dijo «la clave no es la correcta». La clave ERA la correcta;
+//  venía con un espacio o un renglón en blanco al final, y como la
+//  comparación exige que las dos midan igual, se rechazaba sin que nada
+//  explicara por qué.
+// ===========================================================================
+describe("la clave copiada y pegada", () => {
+  test("un espacio o un renglón de más no la invalidan", async () => {
+    for (const sucia of [` ${CLAVE}`, `${CLAVE} `, `\n${CLAVE}\n`, `  ${CLAVE}\t`, `${CLAVE}\r\n`]) {
+      const r = await vectorizar(
+        postJson("/api/vectorizar", { lote: 1 }, { "x-clave-de-tareas": sucia })
+      );
+      assert.notEqual(r.status, 401, `rechazó la clave con [${JSON.stringify(sucia)}]`);
+    }
+  });
+
+  test("la variable de Vercel con espacios tampoco rompe nada", async () => {
+    // Al pegarla en Vercel también se cuela un renglón al final.
+    process.env.CLAVE_DE_TAREAS = `${CLAVE}\n`;
+    const r = await vectorizar(postJson("/api/vectorizar", { lote: 1 }, conClave));
+    assert.notEqual(r.status, 401);
+    process.env.CLAVE_DE_TAREAS = CLAVE;
+  });
+
+  test("una clave de verdad distinta SIGUE siendo rechazada", async () => {
+    // Que el arreglo de arriba no afloje el portero.
+    const r = await vectorizar(
+      postJson("/api/vectorizar", { lote: 1 }, { "x-clave-de-tareas": "otra-clave-larga-123456789" })
+    );
+    assert.equal(r.status, 401);
+  });
+
+  test("el 401 trae una pista que distingue los dos errores típicos", async () => {
+    const corta = await vectorizar(
+      postJson("/api/vectorizar", { lote: 1 }, { "x-clave-de-tareas": CLAVE + "x" })
+    );
+    const d1 = await corta.json();
+    assert.match(d1.pista, /otro largo/i);
+
+    // Misma cantidad de letras, distinta clave: el otro diagnóstico.
+    const igualLargo = CLAVE.slice(0, -1) + (CLAVE.endsWith("z") ? "y" : "z");
+    assert.equal(igualLargo.length, CLAVE.length);
+    const otra = await vectorizar(
+      postJson("/api/vectorizar", { lote: 1 }, { "x-clave-de-tareas": igualLargo })
+    );
+    const d2 = await otra.json();
+    assert.match(d2.pista, /mide lo mismo/i);
+  });
+
+  test("la pista NO deja escapar la clave ni cuánto mide", async () => {
+    // Lo único que se admite decir es SI coincide el largo, nunca el número.
+    const r = await vectorizar(
+      postJson("/api/vectorizar", { lote: 1 }, { "x-clave-de-tareas": "corta" })
+    );
+    const texto = await r.text();
+    assert.ok(!texto.includes(CLAVE), texto);
+    assert.ok(!texto.includes(String(CLAVE.length)), "la pista dice cuánto mide la clave");
+  });
+});
