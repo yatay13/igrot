@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 // Tres veces seguidas estuvimos discutiendo si un arreglo estaba en Vercel o
 // no, mirando de refilón otras respuestas. Con esto se abre la dirección y se
 // lee la fecha: si es vieja, el despliegue no pasó, y no hay más que hablar.
-const PUBLICADO = "2026-11-19 · la lista de modelos de Gemini viene paginada";
+const PUBLICADO = "2026-12-24 · revisión completa: tomos, celular, vista previa y el test que fallaba";
 
 export async function GET() {
   return Response.json(
@@ -29,6 +29,12 @@ export async function GET() {
         navegacion_con_teclado: true,
         barra_de_lectura: true,
         vectorizacion_sin_colab: true,
+        // Diciembre: lo que salió de la revisión completa del sitio.
+        tomos_bien_contados: true,
+        imagen_para_compartir: true,
+        mapa_del_sitio: true,
+        atajos_escondidos_en_celular: true,
+        banco_de_pruebas_completo: true,
       },
     },
     { headers: { "Cache-Control": "no-store" } }
