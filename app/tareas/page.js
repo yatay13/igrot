@@ -54,7 +54,7 @@ export default function Tareas() {
 
   useEffect(() => {
     try {
-      const guardada = window.sessionStorage.getItem(RECORDAR);
+      const guardada = window.localStorage.getItem(RECORDAR);
       if (guardada) setClave(guardada);
     } catch {
       /* sin almacenamiento: se escribe a mano y listo */
@@ -81,7 +81,7 @@ export default function Tareas() {
       if (d.error) throw new Error(d.error);
       setAvance(d.avance);
       try {
-        window.sessionStorage.setItem(RECORDAR, clave);
+        window.localStorage.setItem(RECORDAR, clave);
       } catch {
         /* no se puede guardar: no importa */
       }
@@ -110,6 +110,13 @@ export default function Tareas() {
     let fallosSeguidos = 0;
     let pausasSinAvanzar = 0;
 
+    // PRIMERO EL HEBREO Y DESPUÉS EL CASTELLANO, SIN QUE HAGA FALTA VOLVER.
+    // Son dos trabajos distintos —el hebreo es el texto de la carta, el
+    // castellano es su resumen con sus temas— pero para quien aprieta el
+    // botón es uno solo. Cuando el hebreo se queda sin pendientes, el bucle
+    // cambia de idioma en vez de darse por terminado.
+    let idiomaActual = "he";
+
     while (!quieroParar.current) {
       try {
         const r = await fetch("/api/vectorizar", {
@@ -118,7 +125,9 @@ export default function Tareas() {
           // Doce por tanda. Ahora que las cartas se superponen de a cuatro
           // del lado del servidor, una tanda de doce son tres esperas, no
           // doce: entra holgada en el presupuesto y se ahorran viajes.
-          body: JSON.stringify({ lote: 12 }),
+          // En castellano el lote es más chico: cada carta son uno a tres
+          // tramos cortos, pero igual es una espera a Gemini por tramo.
+          body: JSON.stringify({ lote: idiomaActual === "es" ? 10 : 12, idioma: idiomaActual }),
         });
         const d = await r.json();
         if (d.error) throw new Error(d.error);
@@ -127,6 +136,13 @@ export default function Tareas() {
         for (const p of d.problemas || []) anotar(`⚠️ ${p}`);
 
         if (d.terminado) {
+          if (idiomaActual === "he") {
+            idiomaActual = "es";
+            vaciasSeguidas = 0;
+            fallosSeguidos = 0;
+            anotar("el hebreo quedó al día · sigo con los resúmenes en castellano");
+            continue;
+          }
           anotar("no queda nada pendiente: terminó");
           break;
         }
@@ -324,7 +340,11 @@ export default function Tareas() {
     if (quieroPararR.current) anotar("resúmenes: parado a mano");
   }
 
-  const faltan = (avance?.faltan || 0) + (avance?.viejos || 0);
+  const faltan =
+    (avance?.faltan || 0) +
+    (avance?.viejos || 0) +
+    (avance?.castellano_falta || 0) +
+    (avance?.castellano_viejo || 0);
   const hechoDeEstaVuelta =
     faltabanAlEmpezar && faltabanAlEmpezar > 0
       ? Math.min(1, (faltabanAlEmpezar - faltan) / faltabanAlEmpezar)
@@ -411,6 +431,20 @@ export default function Tareas() {
                   <b>{(avance.chunks_hebreos ?? 0).toLocaleString("es-AR")}</b> tramos
                 </span>
               </div>
+
+              {/* El castellano aparte, porque es el que usa la búsqueda: la
+                  pregunta de quien busca se compara contra el resumen de la
+                  carta y su lista de temas, no contra el hebreo. */}
+              {(avance.castellano_falta != null || avance.castellano_viejo != null) && (
+                <div className="cuentas">
+                  <span>
+                    <b>{(avance.castellano_falta ?? 0).toLocaleString("es-AR")}</b> resúmenes sin vector
+                  </span>
+                  <span>
+                    <b>{(avance.castellano_viejo ?? 0).toLocaleString("es-AR")}</b> resúmenes cambiados
+                  </span>
+                </div>
+              )}
 
               {corriendo && (
                 <>
