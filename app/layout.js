@@ -39,6 +39,14 @@ const latina = Inter({
 });
 
 export const metadata = {
+  // LA DIRECCIÓN BASE DEL SITIO.
+  //
+  // Sin esto, Next arma las etiquetas para redes con direcciones RELATIVAS
+  // (`/opengraph-image`) y WhatsApp, Facebook y Twitter no saben de dónde
+  // bajarlas: necesitan la dirección completa. El resultado era una vista
+  // previa sin imagen aunque la imagen existiera. También es lo que le deja
+  // calcular la dirección canónica.
+  metadataBase: new URL("https://igrot.vercel.app"),
   title: "Igrot Kodesh — buscador",
   description:
     "Buscador con memoria vectorial sobre las cartas del Rebe de Lubavitch. " +
@@ -47,14 +55,25 @@ export const metadata = {
   applicationName: "Igrot Kodesh",
   // Las páginas de la API no tienen que aparecer en un buscador; la portada sí.
   robots: { index: true, follow: true },
+  // Para que Google no trate como páginas distintas la misma portada abierta
+  // con y sin «www», o con parámetros pegados atrás.
+  alternates: { canonical: "/" },
   openGraph: {
     title: "Igrot Kodesh — buscador",
     description:
       "Buscá entre las cartas del Rebe de Lubavitch por significado, por " +
       "palabras exactas, o filtrando por tomo, tema y fecha.",
+    // `url` y `siteName` son los que hacen que la tarjeta muestre el nombre del
+    // sitio arriba del título, en vez de la dirección cruda.
+    url: "/",
+    siteName: "Igrot Kodesh",
     locale: "es_AR",
     type: "website",
   },
+  // La imagen sale de `app/opengraph-image.js`: Next la engancha sola y de ahí
+  // saca también las etiquetas de Twitter. Lo único que hay que declarar es
+  // cómo se muestra la tarjeta.
+  twitter: { card: "summary_large_image" },
   formatDetection: { telephone: false, address: false, email: false },
 };
 

@@ -213,8 +213,31 @@ async function pedirTraduccion(texto, idioma, parte, total, cartaId, guardar = t
   return datos;
 }
 
+/** LOS TOMOS IMPRESOS SON DEL 1 AL 32, Y UNA DE LAS ENTRADAS NO ES UN TOMO.
+ *
+ *  La base tiene 32 entradas de libro, pero no son 32 tomos:
+ *
+ *    - el tomo 12 NO está cargado (están el 1 al 11 y el 13 al 32), y
+ *    - hay una entrada con número 90 —`90) אגרות נוספים`, «cartas
+ *      adicionales»— que no corresponde a ningún volumen impreso: es una
+ *      colección de cartas sueltas, 3.093 en total (el 23% del corpus),
+ *      archivadas por año hebreo y no por tomo.
+ *
+ *  Antes esa colección se mostraba en los filtros y en cada ficha como
+ *  «Tomo 90». Ese tomo no existe, y es lo primero que nota alguien que
+ *  conoce la obra. Acá se la nombra por lo que es.
+ */
+const ULTIMO_TOMO_IMPRESO = 32;
+
+function esTomoImpreso(libro) {
+  const n = Number(libro?.numero);
+  return Number.isFinite(n) && n >= 1 && n <= ULTIMO_TOMO_IMPRESO;
+}
+
 function nombreDeTomo(libro) {
-  if (libro?.numero) return `Tomo ${libro.numero}`;
+  if (esTomoImpreso(libro)) return `Tomo ${libro.numero}`;
+  // Una entrada con número fuera del 1–32 no es un tomo impreso.
+  if (libro?.numero) return "Cartas sueltas";
   return libro?.titulo || libro?.id || "";
 }
 
@@ -701,11 +724,18 @@ export default function Pagina() {
       const l = (facetas?.libros || []).find((x) => x.id === filtros.libro);
       // Sólo el número: la ficha ya lleva la palabra «Tomo» en su etiqueta, y
       // `nombreDeTomo` devuelve «Tomo 13», así que se leía «TomoTomo 13».
-      f.push({
-        campo: "libro",
-        que: "Tomo",
-        valor: l?.numero ? String(l.numero) : l?.titulo || filtros.libro,
-      });
+      //
+      // La colección de cartas sueltas no es un tomo, así que no lleva esa
+      // etiqueta: decía «Tomo 90» y ese tomo no existe.
+      f.push(
+        esTomoImpreso(l)
+          ? { campo: "libro", que: "Tomo", valor: String(l.numero) }
+          : {
+              campo: "libro",
+              que: "Colección",
+              valor: l?.numero ? "Cartas sueltas" : l?.titulo || filtros.libro,
+            },
+      );
     }
     if (filtros.tema) f.push({ campo: "tema", que: "Tema", valor: filtros.tema, rtl: true });
     if (filtros.festividad)
@@ -762,8 +792,13 @@ export default function Pagina() {
               </b>{" "}
               cartas
             </span>
+            {/* NO es `libros.length`. De las 32 entradas de libro que tiene la
+                base, una es la colección de cartas sueltas y no un tomo, y
+                además falta el tomo 12. Contar las entradas hacía que la
+                portada dijera «32 tomos» cuando los tomos impresos que están
+                cargados son 31. */}
             <span>
-              <b>{facetas.libros?.length || 0}</b> tomos
+              <b>{(facetas.libros || []).filter(esTomoImpreso).length}</b> tomos
             </span>
             {facetas.anioMin && facetas.anioMax && (
               <span>
@@ -793,7 +828,11 @@ export default function Pagina() {
           type="search"
           value={consulta}
           onChange={(e) => setConsulta(e.target.value)}
-          placeholder="por ejemplo: cartas sobre la educación de los hijos"
+          // Corto a propósito. El texto anterior —«por ejemplo: cartas sobre la
+          // educación de los hijos»— no entraba en la pantalla de un teléfono y
+          // se cortaba a mitad de palabra: se leía «la educaciór». El navegador
+          // no achica el texto de ayuda, así que tiene que entrar como está.
+          placeholder="por ejemplo: educación de los hijos"
           aria-label="Qué buscás"
           enterKeyHint="search"
         />
@@ -1079,7 +1118,10 @@ export default function Pagina() {
             <p className="empezar-pie">
               O abrí los filtros y elegí un tomo, un tema, una festividad o un año.
               <br />
-              <span className="nota-chica">
+              {/* `atajo-de-la-barra` existe para que la hoja de estilo pueda
+                  esconder este aviso en los aparatos sin teclado. Antes se veía
+                  también en el celular, donde apretar «/» no hace nada. */}
+              <span className="nota-chica atajo-de-la-barra">
                 Atajo: apretá <kbd>/</kbd> en cualquier momento para volver a la caja de
                 búsqueda.
               </span>

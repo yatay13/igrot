@@ -1577,6 +1577,25 @@ kbd {
   margin: 0 1px;
 }
 
+/* EN UN TELÉFONO NO HAY TECLADO QUE APRETAR.
+ *
+ *  El aviso de los atajos —«j k para recorrerlas, Enter para abrir»— y el de
+ *  la barra «/» se mostraban también en el celular, donde no sirven de nada y
+ *  sólo ocupan un renglón en una pantalla que ya es angosta.
+ *
+ *  `hover: none` es la pregunta correcta, no el ancho de la pantalla: pregunta
+ *  si el aparato tiene un puntero que se pueda posar encima, y eso distingue un
+ *  dedo de un mouse. Una ventana angosta en una computadora sigue teniendo
+ *  teclado, y una tablet grande no lo tiene: por el ancho se acertaría al
+ *  revés en los dos casos.
+ */
+@media (hover: none) and (pointer: coarse) {
+  .teclas,
+  .atajo-de-la-barra {
+    display: none;
+  }
+}
+
 /* =========================================================================
    LA PÁGINA DE TAREAS
    Es de uso interno y la ve una sola persona, así que reaprovecha casi todo
