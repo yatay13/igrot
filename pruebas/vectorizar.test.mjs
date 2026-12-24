@@ -582,3 +582,110 @@ describe("lo que NO tiene que pasar", () => {
     assert.deepEqual(directas, [], "alguien escribió `chunks` sin pasar por la función");
   });
 });
+
+// ===========================================================================
+//  LOS VECTORES DEL CASTELLANO
+//
+//  La búsqueda del sitio compara la pregunta de quien busca contra el tramo
+//  en castellano: el resumen de la carta más su lista de temas. Hasta el
+//  25/12 esos tramos los había calculado Colab UNA sola vez, y el sitio no
+//  sabía rehacerlos. Mientras tanto cambiaron 854 resúmenes y los temas de
+//  3.497 cartas: más de cuatro mil cartas se encontraban por un texto que ya
+//  no las describe.
+// ===========================================================================
+describe("vectorizar el castellano", () => {
+  const TRAMOS_ES = [
+    { idx: 0, texto: "El Rebe le escribe a un jasid. Temas: estudio de Torá." },
+    { idx: 1, texto: "Resumen del segundo pedazo de la carta fusionada." },
+  ];
+
+  beforeEach(() => {
+    guion.rpc.vectores_en_castellano_pendientes = {
+      cuerpo: [{ carta_id: "igrot_1", tramos: TRAMOS_ES, motivo: "viejo" }],
+    };
+  });
+
+  test("con idioma `es` pregunta por el castellano, no por el hebreo", async () => {
+    await vectorizar(postJson("/api/vectorizar", { idioma: "es" }, conClave));
+    const pedidos = peticiones.filter((p) => p.url.includes("/rpc/"));
+    assert.ok(
+      pedidos.some((p) => p.url.includes("vectores_en_castellano_pendientes")),
+      "no llamó a la función del castellano"
+    );
+    assert.ok(
+      !pedidos.some((p) => p.url.includes("rpc/vectores_pendientes")),
+      "además pidió las del hebreo, y eso gastaría cuota al pedo"
+    );
+  });
+
+  test("guarda con idioma `es`, no sobre los tramos hebreos", async () => {
+    // Si guardara con «he» BORRARÍA los vectores del hebreo de esa carta y
+    // los reemplazaría por el resumen en castellano. Sería la peor forma de
+    // romper la búsqueda: silenciosa y carta por carta.
+    let guardado = null;
+    guion.rpc.guardar_chunks_de_carta = ({ cuerpo }) => {
+      guardado = cuerpo;
+      return { cuerpo: cuerpo.p_chunks.length };
+    };
+    await vectorizar(postJson("/api/vectorizar", { idioma: "es" }, conClave));
+    assert.equal(guardado?.p_idioma, "es");
+  });
+
+  test("usa los tramos que arma la base y no parte el texto por su cuenta", async () => {
+    // El texto del tramo en castellano tiene que venir de la base. Si esta
+    // ruta lo armara, podría meter en el corpus una frase que nadie escribió.
+    let guardado = null;
+    guion.rpc.guardar_chunks_de_carta = ({ cuerpo }) => {
+      guardado = cuerpo;
+      return { cuerpo: cuerpo.p_chunks.length };
+    };
+    await vectorizar(postJson("/api/vectorizar", { idioma: "es" }, conClave));
+    assert.equal(guardado.p_chunks.length, 2, "tiene que mandar los dos tramos");
+    assert.deepEqual(
+      guardado.p_chunks.map((c) => c.texto),
+      TRAMOS_ES.map((t) => t.texto)
+    );
+    assert.deepEqual(guardado.p_chunks.map((c) => c.idx), [0, 1]);
+  });
+
+  test("los tramos de más de las cartas fusionadas no se pierden", async () => {
+    // Las 300 cartas que se fusionaron tienen, además del resumen de la carta
+    // entera, el de cada pedazo. Describen partes distintas y ayudan a
+    // encontrarla. Como guardar REEMPLAZA todos los tramos de ese idioma, si
+    // se mandara sólo el tramo 0 los otros desaparecerían para siempre.
+    let guardado = null;
+    guion.rpc.guardar_chunks_de_carta = ({ cuerpo }) => {
+      guardado = cuerpo;
+      return { cuerpo: cuerpo.p_chunks.length };
+    };
+    await vectorizar(postJson("/api/vectorizar", { idioma: "es" }, conClave));
+    assert.ok(
+      guardado.p_chunks.some((c) => c.texto.includes("segundo pedazo")),
+      "se perdió el resumen del pedazo"
+    );
+  });
+
+  test("un tramo vacío que venga de la base no rompe nada", async () => {
+    guion.rpc.vectores_en_castellano_pendientes = {
+      cuerpo: [{ carta_id: "igrot_1", tramos: [{ idx: 0, texto: "   " }], motivo: "viejo" }],
+    };
+    const r = await vectorizar(postJson("/api/vectorizar", { idioma: "es" }, conClave));
+    assert.notEqual(r.status, 500);
+    const d = await r.json();
+    assert.equal(d.hechas, 0);
+  });
+
+  test("sin idioma sigue haciendo hebreo, como siempre", async () => {
+    // Que no se cambie el comportamiento de lo que ya andaba.
+    await vectorizar(postJson("/api/vectorizar", {}, conClave));
+    const pedidos = peticiones.filter((p) => p.url.includes("/rpc/"));
+    assert.ok(pedidos.some((p) => p.url.includes("rpc/vectores_pendientes")));
+  });
+
+  test("un idioma inventado cae en hebreo, no en un 500", async () => {
+    for (const malo of ["fr", "", 7, null, ["es"], { a: 1 }]) {
+      const r = await vectorizar(postJson("/api/vectorizar", { idioma: malo }, conClave));
+      assert.notEqual(r.status, 500, `con ${JSON.stringify(malo)}`);
+    }
+  });
+});
