@@ -172,12 +172,36 @@ export async function POST(pedido) {
     // no entraría y se perdería el trabajo a medio hacer.
     const lote = entero(cuerpo.lote, 6, 1, 24);
 
-    const pendientes = await rpc("vectores_pendientes", { p_cantidad: lote });
+    // ------------------------------------------------------------------
+    //  QUÉ IDIOMA SE VECTORIZA
+    //
+    //  `he` (el de siempre): la carta viene con su texto hebreo entero y el
+    //  sitio lo parte en tramos.
+    //
+    //  `es`: la carta viene con los TRAMOS YA ARMADOS por la base. Acá no hay
+    //  nada que partir —el tramo es el resumen con su lista de temas— y, lo
+    //  importante, el texto lo arma la base y no esta ruta: así sigue siendo
+    //  imposible meter una frase inventada en el corpus, que es lo que
+    //  protege `guardar_chunks_de_carta`.
+    //
+    //  Por qué hacía falta: la búsqueda del sitio compara la pregunta de la
+    //  gente contra los tramos en castellano, y esos los calculó Colab una
+    //  sola vez. Desde entonces cambiaron 854 resúmenes y los temas de 3.497
+    //  cartas, y nadie los volvió a calcular: más de cuatro mil cartas se
+    //  buscaban por un texto que ya no las describe.
+    // ------------------------------------------------------------------
+    const idioma = cuerpo.idioma === "es" ? "es" : "he";
+
+    const pendientes = await rpc(
+      idioma === "es" ? "vectores_en_castellano_pendientes" : "vectores_pendientes",
+      { p_cantidad: lote }
+    );
     const cartas = Array.isArray(pendientes) ? pendientes : [];
 
     if (!cartas.length) {
       return Response.json({
         terminado: true,
+        idioma,
         hechas: 0,
         tramos: 0,
         avance: primeraFila(await rpc("avance_de_vectores", {})),
@@ -213,7 +237,15 @@ export async function POST(pedido) {
       // en el aire.
       if (esperarMs > 0 || cuotaDelDia) return;
 
-      const tramos = tramosConIndice(carta.texto);
+      // En hebreo se parte la carta; en castellano los tramos ya vienen
+      // armados por la base y acá sólo hay que pedirles el vector.
+      const tramos =
+        idioma === "es"
+          ? (Array.isArray(carta.tramos) ? carta.tramos : []).filter(
+              (t) => t && typeof t.texto === "string" && t.texto.trim()
+            )
+          : tramosConIndice(carta.texto);
+
       if (!tramos.length) {
         problemas.push(`${carta.carta_id}: sin texto`);
         return;
@@ -237,7 +269,7 @@ export async function POST(pedido) {
 
         const guardados = await rpc("guardar_chunks_de_carta", {
           p_carta_id: carta.carta_id,
-          p_idioma: "he",
+          p_idioma: idioma,
           p_chunks: conVector,
         });
         const n = Number(primeraFila(guardados)) || 0;
@@ -281,6 +313,7 @@ export async function POST(pedido) {
 
     return Response.json({
       terminado: false,
+      idioma,
       hechas,
       tramos: tramosGuardados,
       problemas,
