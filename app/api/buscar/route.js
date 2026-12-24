@@ -11,8 +11,7 @@ import {
   lista,
   mensajeParaAfuera,
   objeto,
-  textoLimpio,
-} from "../../lib/guardias.js";
+  textoLimpio, noEsDeAca, vieneDeOtroSitio} from "../../lib/guardias.js";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -25,6 +24,11 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 30;
 
 export async function POST(pedido) {
+  // Primero de todo, antes de tocar la base o a Gemini: si este
+  // pedido lo disparó la página de otro sitio, no se atiende. Ver
+  // `vieneDeOtroSitio` en guardias.js.
+  if (vieneDeOtroSitio(pedido)) return noEsDeAca();
+
   try {
     const cuerpo = objeto(await cuerpoJson(pedido));
 
