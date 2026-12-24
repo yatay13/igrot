@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 // Tres veces seguidas estuvimos discutiendo si un arreglo estaba en Vercel o
 // no, mirando de refilón otras respuestas. Con esto se abre la dirección y se
 // lee la fecha: si es vieja, el despliegue no pasó, y no hay más que hablar.
-const PUBLICADO = "2026-12-25 · seguridad de la base, etiquetas limpias y fichas que se distinguen";
+const PUBLICADO = "2026-12-25 · letras del OCR arregladas y datos falsos fuera de las fichas";
 
 export async function GET() {
   return Response.json(
@@ -40,6 +40,9 @@ export async function GET() {
         etiquetas_de_tema_limpias: true,
         temas_especificos_en_orden_alfabetico: true,
         fichas_con_titulo_que_distingue: true,
+        letras_arabes_del_ocr_arregladas: true,
+        numero_de_carta_solo_en_tomos_impresos: true,
+        pagina_solo_en_tomos_impresos: true,
       },
     },
     { headers: { "Cache-Control": "no-store" } }
