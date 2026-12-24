@@ -1462,6 +1462,39 @@ kbd {
      justo del lado por donde se empieza a leer.) */
   margin-inline-end: auto;
 }
+
+/* SEGUIR LEYENDO POR EL TOMO.
+   1.390 cartas (10,4%) son pedazos: el OCR no leyó el ב"ה y el segmentador
+   cortó por página. La carta de al lado se trae acá mismo, debajo o encima,
+   separada por una línea para que se vea dónde estaba el corte y el lector
+   juzgue si es la misma carta o no. */
+.vecina {
+  margin-block-start: 1.4rem;
+  padding-block-start: 1.4rem;
+  border-block-start: 1px dashed var(--borde);
+}
+.seguir-leyendo {
+  display: flex;
+  justify-content: center;
+  margin-block: 0.9rem;
+}
+.seguir-leyendo button {
+  font: inherit;
+  font-size: 0.86rem;
+  color: var(--tinta);
+  background: transparent;
+  border: 1px dashed var(--borde);
+  border-radius: 999px;
+  padding: 0.35rem 0.95rem;
+  cursor: pointer;
+}
+.seguir-leyendo button:hover:not(:disabled) {
+  background: color-mix(in oklab, var(--tinta) 6%, transparent);
+}
+.seguir-leyendo button:disabled {
+  opacity: 0.55;
+  cursor: progress;
+}
 /* El canto va del lado del lomo, que en un libro hebreo es la DERECHA —el
    mismo lado por el que empieza el renglón y donde está el tinte cálido del
    papel—. En un bloque `rtl`, ese lado es `inline-start`. Lo tenía en

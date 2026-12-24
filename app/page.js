@@ -1255,6 +1255,11 @@ function Resultado({
   const [avance, setAvance] = useState(null);
   const [fallo, setFallo] = useState(null);
   const [copiado, setCopiado] = useState(false);
+  // Los pedazos de las cartas de al lado que el lector fue pidiendo, en orden:
+  // los de antes con su texto adelante, los de después atrás.
+  const [antes, setAntes] = useState([]);
+  const [despues, setDespues] = useState([]);
+  const [trayendoVecina, setTrayendoVecina] = useState(null);
   const mio = useRef(null);
 
   const libro = libros.find((l) => l.id === carta.libro_id);
@@ -1267,8 +1272,11 @@ function Resultado({
     try {
       const d = await fetch(`/api/carta?id=${encodeURIComponent(carta.id)}`).then(leerJson);
       if (d.carta) {
-        setDetalle(d.carta);
-        return d.carta;
+        // `anterior` y `siguiente` viajan pegados a la carta para que el
+        // botón de seguir leyendo no tenga que guardarlos aparte.
+        const completo = { ...d.carta, anterior: d.anterior, siguiente: d.siguiente };
+        setDetalle(completo);
+        return completo;
       }
     } catch {
       /* la carta se muestra igual con lo que trajo la búsqueda */
@@ -1282,6 +1290,42 @@ function Resultado({
     if (nuevo) traerDetalle();
     alAbrir?.(carta.id, nuevo);
   }
+
+  /* SEGUIR LEYENDO POR EL TOMO.
+     Medido sobre las 13.398 cartas: 1.390 (10,4%) no abren con ב"ה y la
+     anterior tampoco cierra con una despedida; en los tomos 13 al 19 es una
+     de cada cinco. Son cartas que el segmentador partió al medio porque el
+     OCR no leyó el ב"ה y cortó por página. Hay casos donde una termina con
+     «שעל כל» y la siguiente arranca con «אחד».
+
+     No se arregla en la base: el detector acierta menos de la mitad de las
+     veces y una fusión equivocada destruye una carta. Acá no hace falta
+     acertar: se le da al lector la carta de al lado y él ve si sigue o no. */
+  async function traerVecina(sentido) {
+    const lista = sentido === "anterior" ? antes : despues;
+    const punta = lista.length ? lista[lista.length - 1] : detalle;
+    const id = punta?.[sentido];
+    if (!id || trayendoVecina) return;
+
+    setTrayendoVecina(sentido);
+    try {
+      const d = await fetch(
+        `/api/carta?con_texto=1&id=${encodeURIComponent(id)}`
+      ).then(leerJson);
+      if (d.carta) {
+        const pedazo = { ...d.carta, anterior: d.anterior, siguiente: d.siguiente };
+        if (sentido === "anterior") setAntes((v) => [...v, pedazo]);
+        else setDespues((v) => [...v, pedazo]);
+      }
+    } catch {
+      /* si falla, el botón sigue ahí y se puede reintentar */
+    } finally {
+      setTrayendoVecina(null);
+    }
+  }
+
+  const hayAnterior = (antes.length ? antes[antes.length - 1] : detalle)?.anterior;
+  const haySiguiente = (despues.length ? despues[despues.length - 1] : detalle)?.siguiente;
 
   /** Si la dirección venía con esta carta, abrirla sola y traerla a la vista.
    *
@@ -1609,7 +1653,49 @@ function Resultado({
             </button>
           </div>
           <div className="hebreo" dir="rtl" style={{ "--escala-hebrea": tamañoHebreo }}>
+            {hayAnterior ? (
+              <div className="seguir-leyendo" dir="ltr">
+                <button
+                  type="button"
+                  onClick={() => traerVecina("anterior")}
+                  disabled={trayendoVecina === "anterior"}
+                >
+                  {trayendoVecina === "anterior"
+                    ? "Trayendo…"
+                    : "▲ Ver lo que viene antes en el tomo"}
+                </button>
+              </div>
+            ) : null}
+
+            {/* Las de antes van al revés: la última que se pidió es la que
+                está más arriba, porque es la que va más atrás en el tomo. */}
+            {[...antes].reverse().map((p) => (
+              <div className="hebreo-texto vecina" key={p.id}>
+                {p.texto}
+              </div>
+            ))}
+
             <div className="hebreo-texto">{carta.texto}</div>
+
+            {despues.map((p) => (
+              <div className="hebreo-texto vecina" key={p.id}>
+                {p.texto}
+              </div>
+            ))}
+
+            {haySiguiente ? (
+              <div className="seguir-leyendo" dir="ltr">
+                <button
+                  type="button"
+                  onClick={() => traerVecina("siguiente")}
+                  disabled={trayendoVecina === "siguiente"}
+                >
+                  {trayendoVecina === "siguiente"
+                    ? "Trayendo…"
+                    : "▼ Seguir leyendo el tomo"}
+                </button>
+              </div>
+            ) : null}
           </div>
         </>
       )}
