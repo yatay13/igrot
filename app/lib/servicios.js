@@ -439,7 +439,13 @@ function achicarElVectorDeLaConsulta(valores) {
 // la ruta tiene declarados: entra con ocho de margen. Un visitante que
 // espera y recibe sus cartas está mejor que uno que espera menos y recibe un
 // error.
-const TIEMPOS_DE_INTENTO_MS = [TIEMPO_SUPABASE_MS, 8000];
+// Se exporta para que el banco de pruebas mida contra ESTE número y no contra
+// una copia escrita a mano. Antes el test de «si la base se cuelga» esperaba
+// 12 s + 4 de margen, que era lo correcto cuando había UN solo intento. Al
+// agregar el reintento el tope real pasó a 20 s, nadie tocó el test, y quedó
+// fallando en cada subida. Ahora el test suma esta lista, así que si mañana
+// cambian los tiempos el test acompaña solo.
+export const TIEMPOS_DE_INTENTO_MS = [TIEMPO_SUPABASE_MS, 8000];
 
 async function pedirleALaBase(url, opciones, tiempos = TIEMPOS_DE_INTENTO_MS) {
   const arranque = Date.now();
