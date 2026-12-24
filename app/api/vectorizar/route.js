@@ -1,4 +1,4 @@
-import { rpc, vectorDeTexto } from "../../lib/servicios.js";
+import { rpc, vectorYModelo } from "../../lib/servicios.js";
 import { DIMENSION, tramosConIndice } from "../../lib/tramos.js";
 import { cuerpoJson, entero, mensajeParaAfuera, objeto, primeraFila, noEsDeAca, vieneDeOtroSitio} from "../../lib/guardias.js";
 
@@ -275,10 +275,16 @@ export async function POST(pedido) {
       try {
         const conVector = await enParalelo(tramos, TRAMOS_A_LA_VEZ, async (tramo) => {
           await esperarMiTurno();
-          return {
-            ...tramo,
-            embedding: await vectorDeTexto(tramo.texto, process.env.GEMINI_API_KEY, DIMENSION),
-          };
+          // Se anota con qué modelo salió cada tramo. Dos modelos distintos
+          // son dos idiomas distintos, y mezclarlos no rompe la búsqueda: la
+          // vuelve silenciosamente inútil. Que quede escrito es lo único que
+          // permite darse cuenta a tiempo. Ver `vectorYModelo`.
+          const { valores, modelo } = await vectorYModelo(
+            tramo.texto,
+            process.env.GEMINI_API_KEY,
+            DIMENSION
+          );
+          return { ...tramo, embedding: valores, modelo };
         });
 
         // TODOS LOS TRAMOS O NINGUNO. Media carta vectorizada deja de estar
