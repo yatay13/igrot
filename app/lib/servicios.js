@@ -328,16 +328,69 @@ function cuotaQueFallo(cuerpo) {
  *
  *  Era un error fácil de cometer y caro de descubrir: habría aparecido recién
  *  a mitad de la primera corrida, con el sitio ya degradado.
+ *
+ *  ---------------------------------------------------------------------------
+ *  Y UNA SEGUNDA COSA, QUE CASI PASA DESAPERCIBIDA: CON QUÉ MODELO.
+ *
+ *  Acá no se elegía un modelo. Se pedía la lista a Gemini y se usaba el
+ *  primero que contestara. Durante meses eso anduvo porque el primero era
+ *  siempre el mismo; el 25/12 el registro de /tareas mostró que estaba
+ *  vectorizando con `gemini-embedding-2-preview`, y no con el que había hecho
+ *  el corpus.
+ *
+ *  Un vector no quiere decir nada por sí solo: quiere decir algo RELATIVO a
+ *  los demás vectores del mismo modelo. Dos modelos son dos idiomas. Si media
+ *  biblioteca queda en uno y media en otro, la búsqueda no falla con un error:
+ *  devuelve cosas que no tienen nada que ver, para siempre, sin avisar.
+ *
+ *  Se midió antes de tocar nada, comparando similitudes dentro de cada grupo y
+ *  cruzadas (0.478 / 0.506 / 0.465): esta vez los dos modelos resultaron
+ *  compatibles. Pero zafar no es un plan.
+ *
+ *  Así que ahora se PREFIERE el modelo que ya hizo el corpus, que la base
+ *  sabe cuál es. Se prefiere, no se obliga: si ese modelo desapareció, se
+ *  sigue con los demás igual que antes. Quedarse sin vectorizar sería peor
+ *  que mezclar, porque eso sí se nota enseguida y esto no.
  */
-export async function vectorDeTexto(texto, apiKey, dimension = 1536) {
+
+/** Pone adelante el modelo que ya hizo el corpus, si todavía existe. */
+export function conElModeloDelCorpusAdelante(lista, delCorpus) {
+  const nombres = Array.isArray(lista) ? lista.filter(Boolean) : [];
+  const preferido = String(delCorpus || "").trim();
+  if (!preferido || !nombres.includes(preferido)) return nombres;
+  return [preferido, ...nombres.filter((n) => n !== preferido)];
+}
+
+/** Cuál es el modelo del corpus, según la base. Nunca rompe: si no se puede
+ *  averiguar, se devuelve nulo y se elige como antes. */
+let modeloDelCorpus = { sabido: false, valor: null };
+export function olvidarElModeloDelCorpus() {
+  modeloDelCorpus = { sabido: false, valor: null };
+}
+async function cualModeloUsaElCorpus() {
+  if (modeloDelCorpus.sabido) return modeloDelCorpus.valor;
+  let valor = null;
+  try {
+    const r = await rpc("modelo_de_embeddings_del_corpus", {});
+    if (typeof r === "string" && r.trim()) valor = r.trim();
+  } catch {
+    /* la base puede no tener todavía la función: se sigue sin preferencia */
+  }
+  modeloDelCorpus = { sabido: true, valor };
+  return valor;
+}
+
+/** Igual que `vectorDeTexto`, pero además dice QUÉ modelo lo calculó. */
+export async function vectorYModelo(texto, apiKey, dimension = 1536) {
   const { embeddings } = await modelos(apiKey);
+  const enOrden = conElModeloDelCorpusAdelante(embeddings, await cualModeloUsaElCorpus());
   let ultimoError =
     "Gemini no devolvió ningún modelo de embeddings y tampoco anduvieron los " +
     "conocidos por nombre. Revisá que la clave sea de un proyecto con la " +
     "Generative Language API habilitada.";
   let cuotaAgotada = null;
 
-  for (const modelo of embeddings.slice(0, 4)) {
+  for (const modelo of enOrden.slice(0, 4)) {
     const r = await pedirConTiempo(
       `${GEMINI}/models/${modelo}:embedContent`,
       {
@@ -358,7 +411,9 @@ export async function vectorDeTexto(texto, apiKey, dimension = 1536) {
       // Que sea una lista de números de la dimensión correcta, no "algo con
       // largo". Un vector de otra dimensión hace fallar la consulta en
       // Postgres con un error que no se entiende desde acá.
-      if (Array.isArray(valores) && valores.length === dimension) return valores;
+      if (Array.isArray(valores) && valores.length === dimension) {
+        return { valores, modelo };
+      }
       ultimoError = `${modelo}: devolvió un vector raro`;
       continue;
     }
@@ -380,6 +435,12 @@ export async function vectorDeTexto(texto, apiKey, dimension = 1536) {
   const e = new Error(`no pude vectorizar (${ultimoError})`);
   e.cuota = cuotaAgotada;
   throw e;
+}
+
+/** El vector pelado. Es la firma de siempre, para no tocar a quien ya la usa. */
+export async function vectorDeTexto(texto, apiKey, dimension = 1536) {
+  const { valores } = await vectorYModelo(texto, apiKey, dimension);
+  return valores;
 }
 
 /** Convierte la consulta del usuario en un vector de la misma forma que los
