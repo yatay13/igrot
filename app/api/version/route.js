@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 // Tres veces seguidas estuvimos discutiendo si un arreglo estaba en Vercel o
 // no, mirando de refilón otras respuestas. Con esto se abre la dirección y se
 // lee la fecha: si es vieja, el despliegue no pasó, y no hay más que hablar.
-const PUBLICADO = "2026-12-25 · queda anotado con qué modelo se hizo cada vector, y se prefiere el del corpus";
+const PUBLICADO = "2026-12-25 · la cuota ya no parte el corpus en dos: un 429 corta en vez de cambiar de modelo";
 
 export async function GET() {
   return Response.json(
@@ -68,6 +68,13 @@ export async function GET() {
         // mezclan, la búsqueda no falla, se vuelve inútil sin avisar.
         modelo_de_embeddings_anotado: true,
         se_prefiere_el_modelo_del_corpus: true,
+        // Lo más importante del 25/12: cuando el modelo preferido se quedaba
+        // sin cuota, el código pasaba al siguiente modelo y seguía guardando.
+        // Cada modelo arma su propio espacio vectorial, así que eso partió el
+        // corpus en dos mitades que no se hablaban. Con esta bandera en true
+        // se puede confirmar que el arreglo está publicado ANTES de gastar un
+        // día de cuota vectorizando.
+        la_cuota_no_cambia_de_modelo: true,
       },
     },
     { headers: { "Cache-Control": "no-store" } }
