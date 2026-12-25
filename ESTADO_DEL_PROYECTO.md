@@ -2693,3 +2693,208 @@ El 24/12 se reportó que **503 cartas tenían el año gregoriano mal**. **Era
 falso.** La premisa (que el año del nombre del archivo es el año de la carta)
 estaba equivocada. `heb_a_gregoriana(dia, mes, anio)` reproduce **2.648 de
 2.659** fechas guardadas. No hay nada que arreglar ahí.
+
+---
+
+## 17 · 25 de diciembre: el corpus estaba partido en dos, y por qué
+
+Esta sección es la más importante del documento. Si tenés que leer una sola,
+leé ésta.
+
+### 17.1 Lo que pasaba
+
+Un vector no significa nada por sí solo. Significa algo **en relación con los
+otros vectores del mismo modelo**. Dos modelos distintos son dos idiomas: no
+dan error, no rompen nada que se vea, y vuelven la búsqueda silenciosamente
+inútil.
+
+El corpus estaba hecho con **dos modelos**:
+
+```
+entre los de gemini-embedding-2      0,7472
+entre los de gemini-embedding-001    0,7486
+CRUZADO                              0,0051   <-- sin relación
+```
+
+0,0051 no es «parecido bajo». Es **ortogonal**: no tienen nada que ver.
+
+Reparto sobre las 13.488 cartas:
+
+| espacio | cartas | % |
+|---|---:|---:|
+| gemini-embedding-2 | 8.758 | 64,9 % |
+| gemini-embedding-001 | 4.730 | 35,1 % |
+
+**Qué significaba para quien buscaba:** la pregunta se vectoriza con *un*
+modelo. Las cartas del otro espacio no salían mal ordenadas: **no salían**. Un
+tercio del corpus era invisible.
+
+Y el castellano también, que pesa más, porque la búsqueda por significado
+compara la pregunta contra los resúmenes en castellano, no contra el hebreo:
+1.827 de 13.806 tramos estaban en el espacio equivocado.
+
+### 17.2 El día anterior se midió mal y dio «está todo bien»
+
+El 24/12 se midió exactamente esto y dio «compatibles» (cruzado 0,4651). La
+medición estaba mal: comparaba **por fecha** —«vectorizados hoy» contra
+«vectorizados antes»— y resultó que los dos grupos tenían el **mismo** modelo.
+Medía un espacio contra sí mismo.
+
+**La lección:** antes de concluir «está bien», hay que preguntarse si la
+medición puede dar ese resultado *aunque el problema exista*. Acá podía, y dio.
+
+### 17.3 Cómo se clasificó el resto, y cómo se comprobó
+
+13.439 cartas no tenían anotado el modelo. Se las clasificó por el **parecido
+máximo** con cada espacio, no por el promedio: un vector ortogonal a un
+espacio no se parece a *ninguno* de sus vectores, así que el máximo separa y el
+promedio no. (Los espacios son del modelo, no del idioma, así que los tramos
+en castellano se clasifican contra las mismas referencias hebreas.)
+
+Antes de escribir nada se intentó **refutar** la clasificación. Tres pruebas
+independientes:
+
+1. **Validación cruzada dejando una afuera.** A cada una de las 49 cartas que
+   tenían el modelo anotado *de verdad* por el sitio se la clasificó usando
+   sólo las otras 48, nunca ella misma. **49 aciertos de 49**, cero errores,
+   separación media 0,7973.
+2. **La forma de la distribución.** De 20.000 pares de tramos en castellano,
+   8.758 (44 %) dieron por debajo de 0,1. Es justo lo que predice un reparto
+   65/35: 2 × 0,65 × 0,35 = 45 %.
+3. **La más fuerte, sin usar la columna `modelo` ni las referencias:** 123
+   pares de tramos **seguidos de la misma carta** con parecido casi cero. Son
+   pedazos del mismo texto corrido: no pueden no parecerse. El modelo cambió
+   en medio de la carta.
+
+Lo que **no** explica el corte: la fecha. El 22/11 hay 37 % de un espacio y
+63 % del otro **el mismo día**. No eran dos corridas con dos modelos: era
+alternancia dentro de cada corrida.
+
+### 17.4 La causa, que es lo que de verdad había que arreglar
+
+En `vectorYModelo` (app/lib/servicios.js), el bucle probaba hasta cuatro
+modelos. Si el preferido devolvía **429 (sin cuota)**, pasaba al siguiente
+modelo **y guardaba igual**.
+
+Cambiar de modelo por falta de cuota:
+
+- **no arregla nada**, porque la cuota es **del proyecto** y la comparten todos
+  los modelos;
+- y **parte el corpus en dos**, porque cada modelo tiene su propio espacio.
+
+Como la cuota se agota todos los días, **volvía a pasar en cada tanda**. Si se
+hubiera vectorizado sin arreglar esto primero, se habrían tirado días de cuota
+generando vectores inservibles.
+
+El arreglo es una línea:
+
+```js
+if (r.status === 429) break;   // sin cuota: parar, NO cambiar de modelo
+```
+
+Un 404 (el modelo no existe) sí sigue probando el siguiente, que es el caso
+para el que ese bucle fue escrito.
+
+Está probado de punta a punta con un `fetch` de mentira que mira **qué llamadas
+salen**, no lo que el código dice de sí mismo. Y se comprobó que el test sirve:
+quitando el arreglo, falla.
+
+### 17.5 Qué se hizo en la base
+
+- Se borraron **49 filas huérfanas** de `vectores_de_carta` (los pedazos
+  borrados al fusionar; esa tabla **no** tiene borrado en cascada).
+- Se anotó el espacio de cada carta en la columna `modelo`, con el sufijo
+  ` (deducido)` para distinguir lo medido de lo que el sitio escribió.
+- Las del espacio minoritario quedaron marcadas con
+  `md5_del_texto = 'rehacer-espacio-equivocado'`. **Se marcan con un md5
+  imposible, no se borra la fila:** si se borrara, el detector no las vería ni
+  como «falta» ni como «viejo» y se escaparían para siempre.
+- **Un hueco que apareció después:** la clasificación miraba sólo el *primer*
+  tramo de cada carta. 97 cartas tienen tramos en los dos espacios, y 44 tenían
+  el primero en el espacio bueno, así que no se habían marcado. Quedaron con
+  `'rehacer-espacio-mezclado'`. **Total marcado: 4.774.**
+- Los 1.827 tramos en castellano del espacio malo se **sacaron del índice** en
+  vez de marcarse, porque el detector del castellano no mira el md5: lo que no
+  está, lo vuelve a calcular. Respaldo del texto (sin el vector, que es lo que
+  no sirve) en `respaldo_castellano_espacio_malo_2026_12_25`.
+- `modelo_de_embeddings_del_corpus()` **quita el sufijo** antes de devolver el
+  nombre. Es importante: el sitio busca ese nombre en la lista de Gemini, y con
+  el sufijo no lo encontraría nunca, se quedaría sin preferencia y volvería a
+  alternar.
+
+Archivos: `sql/los_dos_espacios_de_vectores.sql` y
+`sql/anotar_el_modelo_de_los_vectores.sql`, los dos aplicados.
+
+### 17.6 La tarea ahora espera sola a que vuelva la cuota
+
+Quedan unas 8.600 llamadas a Gemini: 4.774 cartas en hebreo, 1.761 resúmenes
+en castellano que faltan y 2.082 con el vector viejo. Con la cuota gratuita
+diaria eso son **varios días**.
+
+Antes, al agotarse la cuota la tarea paraba y había que acordarse de entrar al
+otro día a apretar Empezar. Con alcanzar que uno se olvide una vez, el trabajo
+quedaba a medias sin que nada pareciera roto.
+
+Ahora **espera sola**: calcula cuándo renueva Google (medianoche hora del
+Pacífico, más quince minutos de yapa), duerme hasta entonces y sigue. Se deja
+la pestaña abierta y listo. El botón Parar sigue respondiendo mientras espera,
+y a las siete esperas corta sola para no quedar girando si algo anda mal.
+
+La cuenta de la hora no se hace a mano —el horario de verano rompe esas
+cuentas—: se le pregunta al navegador qué hora es en California. Va probada en
+los bordes, incluido el cambio de día y el verano.
+
+### 17.7 Cómo confirmar, en cinco segundos, que todo esto está publicado
+
+Antes de gastar un día de cuota, abrir `igrot.vercel.app/api/version` y mirar
+que estén en `true`:
+
+- `la_cuota_no_cambia_de_modelo`
+- `espera_sola_a_que_vuelva_la_cuota`
+
+Si no están, el despliegue no pasó y vectorizar sería tirar el día.
+
+### 17.8 Lo que NO vale la pena hacer
+
+Anotado para no volver a empezarlo:
+
+- **Las 1.411 cartas sin año gregoriano.** 479 tienen sólo el año hebreo, que
+  es ambiguo entre dos años gregorianos; elegir uno sería inventarlo. Las otras
+  919 no tienen ni año hebreo. No hay fuente. **Cerrado.**
+- **Las cartas que no abren con ב"ה.** Se hicieron dos tandas de fusión (49
+  cartas reparadas) y las 27 candidatas que quedaban se leyeron **una por una**
+  y se descartaron. El resto son cartas reales sin ב"ה legible. **Agotado.**
+- **Las 66 etiquetas de tema usadas en menos de 5 cartas.** No molestan a
+  nadie, y unificarlas a la fuerza perdería distinciones reales.
+- **Un cron de Vercel** para que vectorice solo. En el plan Hobby un cron corre
+  una vez por día y la función corta a los 60 segundos: serían unas 55 cartas
+  por día, o sea más de cinco meses. La espera automática de 17.6 resuelve el
+  mismo problema mejor.
+
+### 17.9 Dos falsas alarmas de esta misma jornada
+
+Anotadas para no volver a investigarlas:
+
+- Pareció que filtrar por tema **sin escribir nada** devolvía cero, y que el
+  total no cambiaba al filtrar. En la interfaz real **las dos cosas andan**:
+  sólo por tema da 4.085 cartas, y «parnasa» + tema da 164 contra 478 sin el
+  tema. Era un artefacto de llamar a `/api/buscar` con un cuerpo que la página
+  no manda. **Si vas a probar una API por fuera de la interfaz, fijate primero
+  qué manda la interfaz.**
+- La ya contada en 17.2: el 24/12 se concluyó que los dos modelos eran
+  compatibles, con una medición que no podía detectar el problema.
+
+### 17.10 Integridad, verificada después de todo esto
+
+| qué | resultado |
+|---|---|
+| cartas / filas en `vectores_de_carta` | 13.488 / 13.488 |
+| huérfanos en `vectores_de_carta` y en `chunks` | 0 y 0 |
+| tramos con el vector en nulo | 0 |
+| duplicados de (carta, idioma, idx) | 0 |
+| cartas sin resumen en castellano | 0 |
+| temas fuera del vocabulario | 0 |
+| contadores `libros.total_cartas` mal | 0 |
+| traducciones guardadas | 34 |
+
+Banco de pruebas: **312 tests**, todos en verde.
