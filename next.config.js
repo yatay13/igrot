@@ -49,6 +49,16 @@ const cabeceras = [
       "camera=(), microphone=(), geolocation=(), payment=(), usb=(), " +
       "magnetometer=(), gyroscope=(), accelerometer=()",
   },
+  // AISLAR LA VENTANA DE QUIEN LA ABRIÓ.
+  //
+  // Sin esto, una página que abra el sitio en una ventana nueva conserva una
+  // referencia a ella (window.opener) y comparte el mismo grupo de contexto
+  // de navegación. Con `same-origin` esa referencia queda cortada: el sitio
+  // no puede ser manipulado ni espiado por la página que lo abrió.
+  { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
+  // Y que nadie pueda incrustar lo que sirve el sitio desde otro dominio.
+  // X-Frame-Options ya tapa el caso del iframe; esto tapa el resto.
+  { key: "Cross-Origin-Resource-Policy", value: "same-origin" },
   { key: "Content-Security-Policy", value: CSP },
   // Vercel ya manda HSTS en sus dominios; con esto queda puesto igual si algún
   // día el sitio se sirve desde otro lado.
