@@ -2931,3 +2931,131 @@ actual, así que se ve de un vistazo antes de arrancar una tanda larga.
 
 Comprobado que la clave nueva no se escapa en ningún mensaje de error: se tapa
 igual que las demás.
+
+## 18. LAS TRADUCCIONES (24/12)
+
+### 18.1 Qué se revisó y qué dio
+
+Se revisaron las traducciones en dos planos: si las que ya están guardadas
+están BIEN, y si las que faltan se van a hacer BIEN.
+
+Lo estructural, todo verificado en la base:
+
+| Qué | Cuánto |
+| --- | --- |
+| Filas en `traducciones` | 34 |
+| Traducciones distintas (carta + idioma) | 25 |
+| Cartas distintas traducidas | 25 |
+| Idiomas | castellano 33, francés 1 |
+| Huérfanas (de una carta que ya no está) | **0** |
+| Con el texto vacío | **0** |
+| Incompletas (falta una parte) | **0** |
+| Con un pedazo salteado en el medio | **0** |
+| Que no coinciden en cuántas partes son | **0** |
+| Desactualizadas (de un texto que cambió) | **0** |
+| Más cortas que la mitad del hebreo | **0** |
+
+Las 25 están COMPLETAS: las partes van de 1 a N sin huecos y todas dicen el
+mismo total. Lo de «desactualizadas» se midió cruzando contra los cuatro
+respaldos de cartas que se tocaron (la deduplicación, las dos tandas de
+fusión y el aparato editorial). Aparecía una sola, y al comparar el texto
+viejo con el de ahora dio idéntico —542 caracteres los dos—: de esa carta
+cambiaron los metadatos, no el cuerpo.
+
+Modelos usados: `gemini-3.1-flash-lite` y `gemini-3.5-flash-lite`. Fechas:
+del 29/9 al 24/12.
+
+### 18.2 EL PROBLEMA DE CALIDAD: el modelo inventa donde el OCR está roto
+
+Esto no sale de ninguna consulta. Salió de leer traducciones al lado de su
+hebreo. El contenido central de las tres que se leyeron era fiel. El problema
+está en los bordes, y es serio:
+
+**1. Una fecha inventada.** Carta `10) יו"ד - חורף תשט"ו`. El hebreo dice
+`ב"ה, וי מ"ח, היתשטייו`, que es el OCR estropeado de `ו' מר-חשון ה'תשט"ו`
+—6 de Jeshván de 5715—. La traducción guardada dice **«18 de Iyar, 5718»**.
+No se parece a ninguna lectura posible: no coincide ni el día, ni el mes, ni
+el año.
+
+Éste es el grave de los tres. El buscador existe para encontrar y CITAR
+cartas. Una fecha que falta la nota cualquiera; una fecha inventada no la
+verifica nadie, porque no parece rota.
+
+**2. «tisión»**, en la misma carta, donde el hebreo dice ציון (tziún, el
+Ohel). Una palabra que no existe, que suena parecido.
+
+**3. «taro de Jasidut»**, en `13) יג - קיץ תשט"ז`. Un acrónimo desplegado a
+la fuerza en vez de dejarlo.
+
+**4.** Menor: `ב"ה` se traduce («Con el nombre de Dios») en una carta y se
+deja tal cual en otra.
+
+### 18.3 Por qué el prompt no lo frenaba
+
+El prompt YA tenía la regla: *«Si una parte es ilegible, poné [ilegible] en
+vez de inventar»*. Y aun así inventó.
+
+La razón, al mirarlo de cerca, es que **una fecha estropeada por el OCR no se
+ve ilegible**. Se ven letras hebreas, mal leídas pero legibles, y el modelo
+hace lo que hace con cualquier texto: las interpreta. No siente que esté
+inventando; siente que está descifrando.
+
+Por eso ahora hay reglas APARTE para los dos lugares donde inventar hace daño:
+
+- las fechas del encabezado no se adivinan ni se «corrigen»; el día, el mes y
+  el año se traducen como están, y lo que no se entienda va en hebreo entre
+  corchetes;
+- los nombres propios, los acrónimos y los títulos honoríficos, igual.
+
+Las dos dicen QUÉ HACER, no sólo qué no hacer. Una prohibición sola deja al
+modelo sin salida y termina inventando igual.
+
+Las reglas van en el medio del pedido, no adelante: eso ya estaba resuelto y
+documentado en el código, porque cuando las prohibiciones iban primero y en
+imperativo, el modelo a veces elegía lo más seguro —devolver el hebreo sin
+traducir—. Las nuevas respetan ese orden.
+
+Lo guardan 8 tests en `pruebas/prompt_de_traduccion.test.mjs`. No prueban que
+el modelo obedezca —eso no se puede probar sin gastar cuota—, sino que las
+reglas SIGAN AHÍ. Es lo que hace falta: el riesgo real es que alguien,
+limpiando, borre una regla que parece redundante.
+
+### 18.4 El segundo agujero: nada avisaba si una traducción quedaba vieja
+
+Una traducción guardada se muestra tal cual, sin volver a traducir. Pero la
+tabla `traducciones` **no guardaba de qué texto salió**. Si mañana se corrige
+el OCR de una carta ya traducida, al lector se le sigue dando la traducción
+del texto viejo y nada lo avisa. No falla: miente en silencio.
+
+Es exactamente el mismo error que casi arruina los vectores.
+
+Arreglado en `sql/traducciones_al_dia.sql`, ya aplicado:
+
+- `traducciones.md5_del_texto`, una columna nueva;
+- las 34 filas quedaron anotadas con el md5 de ahora, porque se verificó una
+  por una que corresponden al texto actual;
+- un disparador `anotar_el_texto_traducido` lo pone solo en cada alta o
+  cambio, así que ninguna traducción futura queda sin anotar;
+- `traducciones_desactualizadas()` para preguntarlo en cualquier momento.
+
+Se hizo con un disparador y no modificando `guardar_traduccion` por dos
+razones: reescribir una función grande para agregarle una línea es la clase
+de cambio que rompe cosas, y el disparador cubre cualquier vía por la que
+entre una traducción, hoy y el día que se agregue otra.
+
+Al aplicarlo: 34 con md5, 0 sin anotar, **0 desactualizadas**.
+
+### 18.5 Lo que NO se hizo, a propósito
+
+**No se volvieron a traducir las 25.** Están completas, corresponden al texto
+actual y su contenido central es fiel. Rehacerlas gastaría cuota que ahora
+mismo hace falta para los vectores, y el prompt nuevo recién se va a notar en
+las que vengan.
+
+**No se corrigió a mano la fecha inventada.** Vale la pena tenerlo anotado
+acá: si alguna vez se rehace esa traducción con el prompt nuevo, se arregla
+sola. Corregirla a mano en la base dejaría una traducción que no coincide con
+lo que produciría el sistema, que es peor de mantener.
+
+**No se unificó `ב"ה`.** Es una diferencia de criterio, no un error, y
+cualquiera de las dos formas se entiende.
