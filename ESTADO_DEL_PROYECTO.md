@@ -3059,3 +3059,85 @@ lo que produciría el sistema, que es peor de mantener.
 
 **No se unificó `ב"ה`.** Es una diferencia de criterio, no un error, y
 cualquiera de las dos formas se entiende.
+
+## 19. LAS 78 CORRECCIONES A LAS TRADUCCIONES (25/12)
+
+Ariel pidió corregir todas las traducciones que estuvieran mal. Sin cuota de
+Gemini se hizo como se hicieron los 458 resúmenes del tomo 12: **a mano,
+leyendo el hebreo**.
+
+### 19.1 Cómo se bajaron (sirve para la próxima)
+
+El editor SQL de Supabase sólo muestra once filas a la vez, así que no sirve
+para leer 86.000 caracteres. El camino bueno resultó ser **la API del propio
+sitio**: `POST /api/traducir` devuelve la traducción guardada sin tocar
+Gemini cuando ya está en la base (`deLaBase: true`), y
+`GET /api/carta?con_texto=1&id=...` trae el hebreo. Con eso se bajaron las 34
+filas con su carta al lado, desde el contenedor, sin gastar un peso.
+
+**Dato que costó encontrar:** los ids de las cartas llevan **dos apóstrofos**
+(`10) יו''ד - חורף תשט''ו::00039`), no una comilla doble. Con comilla doble
+la API contesta «esa carta no existe». Se sacaron en base64 desde el SQL para
+no pelear con el escapado.
+
+### 19.2 El control cruzado que lo hizo posible
+
+La base ya guarda `dia_hebreo`, `mes_hebreo` y `anio_hebreo` bien parseados.
+Comparar la fecha que escribió cada traducción contra esas columnas destapó de
+una las fechas inventadas, que a ojo no se ven porque suenan bien.
+
+### 19.3 Las 78 correcciones, por familia
+
+| Familia | Ejemplos |
+| --- | --- |
+| **Fechas inventadas** | «18 de Iyar, 5718» por 6 de Marjeshván de 5715; «18 de Adar II» por Rosh Jódesh de Marjeshván; año 5694 por 5690; «Adar I» donde el original dice Adar a secas |
+| **Palabras inventadas** al desplegar abreviaturas | «tisión» (ציון, el Tziún), «taro de Jasidut» (הוו"ח), «Respetam» (שו"ת, responsa), «grillo» (גרעין, semilla), «MALAJ» (המל"ח, el Merkos), «JIT"SHUL» y «Tav-Zayin» (números), «Penei Neshamá» (פ"נ, pidión nefesh), «pilar de los afectos» |
+| **Millares perdidos** en números de carta | 459 por 4569; 384 por 3384; 4809 por 4909; 85 por 5085; 5737 por 837 |
+| **Nombres y títulos mal** | «Rejovot» por Rajman (apellido), «Shei» tomado por nombre (es שי', «que viva»), «Shmarotzahn» por Schneerson, «Jidushei Jatam Sofer» por un שו"ת que no lo nombra |
+| **Tratados y libros mal** | «Nidá 66b» por Nazir 58b; «Ieshayahu 18» por Melajim Alef 18; «Tosefta» por וש"נ; «anotaciones gramaticales» por el *Dikdukei Sofrim* |
+| **Parentesco agregado** | «mi suegro, el Rebe (Rashab)» — el Rashab era el padre del suegro, no el suegro |
+| **Sentido invertido** | צ"ע («hace falta estudiarlo») traducido «une question évidente» |
+| **Errores sistemáticos** | «secesión» por siman, once veces en una sola carta; «el Admón» por Admur, cuatro veces |
+| **Encabezados sin traducir** | tres cartas tenían la fecha entera en hebreo |
+| **Tipeos y letras sueltas** | «uBraIá», «uBraGá», «immaculado», «c'ens», y una letra árabe (ش) en medio de «Mezritch» |
+
+La más grave sigue siendo la fecha. Una fecha que falta la nota cualquiera;
+una fecha inventada no la verifica nadie, porque no parece rota, y el buscador
+existe justamente para citar cartas.
+
+### 19.4 Cómo se escribió
+
+Dos archivos, `sql/traducciones_corregidas.sql` (52) y
+`sql/traducciones_corregidas_2.sql` (26), con **el motivo de cada cambio
+escrito encima**. Reglas que se respetaron:
+
+- cada texto viejo tiene que aparecer **el número exacto de veces** que se
+  contó al leer (una, salvo los errores sistemáticos, donde el número va
+  escrito). Si alguno no coincide, se levanta una excepción y, como todo es
+  una transacción, **no se escribe nada**;
+- un control final comprueba que no quedó ningún texto viejo;
+- **no se crea ninguna tabla**, ni siquiera temporal: Supabase avisa de RLS
+  cada vez que se crea una, y la regla de la casa es no abrir esa puerta.
+
+Resultado: 78 arreglos, 95 reemplazos, 26 filas tocadas, 0 desactualizadas.
+Verificado después en el sitio en vivo: ninguna de las 27 invenciones
+conocidas sigue ahí, las 34 filas siguen enteras.
+
+### 19.5 Lo que NO se tocó, y por qué
+
+**El resto del texto.** Son 86.000 caracteres de cartas rabínicas con el OCR
+roto. Se corrigió lo que se pudo verificar: una invención que se ve, un número
+que no cierra, una fecha que la base desmiente, un tratado que no es ése. No
+se tocó lo que haría falta rehacer entero, ni se reescribieron párrafos
+«porque suenan mejor»: eso sería cambiar una opinión por otra sin manera de
+comprobar cuál es mejor.
+
+**Un error del corpus, no de la traducción:** la carta
+`4) ד - תשי''א::00263` tiene en el encabezado תש"א (5701), pero habla del
+Rebe anterior como ya fallecido, y el Rayatz falleció en 5710. El tomo es
+תשי"א (5711). O sea que el año del original está mal leído por el OCR, y la
+traducción lo copió bien. **Esto hay que arreglarlo en la carta, no en la
+traducción**, y queda anotado acá para no perderlo.
+
+**La traducción al francés** se corrigió igual que las castellanas (seis
+arreglos), aunque es la única en ese idioma.
