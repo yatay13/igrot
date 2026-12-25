@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 // Tres veces seguidas estuvimos discutiendo si un arreglo estaba en Vercel o
 // no, mirando de refilón otras respuestas. Con esto se abre la dirección y se
 // lee la fecha: si es vieja, el despliegue no pasó, y no hay más que hablar.
-const PUBLICADO = "2026-12-25 · el mantenimiento puede tener cuota propia y no robarle la busqueda a los visitantes";
+const PUBLICADO = "2026-12-25 · detalles de la ficha, titulo de pestana que dice que se busco, y dos cabeceras mas";
 
 export async function GET() {
   return Response.json(
@@ -82,6 +82,10 @@ export async function GET() {
         // Con GEMINI_API_KEY_TAREAS puesta en Vercel, vectorizar el corpus
         // deja de comerle la cuota a las búsquedas de los visitantes.
         cuota_aparte_para_el_mantenimiento: true,
+        // De mirar el sitio publicado como lo mira un visitante.
+        titulo_de_pestana_con_la_busqueda: true,
+        ficha_sin_datos_repetidos: true,
+        ventana_aislada_de_quien_la_abrio: true,
       },
     },
     { headers: { "Cache-Control": "no-store" } }
