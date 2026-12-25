@@ -1,6 +1,6 @@
 import { rpc, vectorYModelo } from "../../lib/servicios.js";
 import { DIMENSION, tramosConIndice } from "../../lib/tramos.js";
-import { cuerpoJson, entero, mensajeParaAfuera, objeto, primeraFila, noEsDeAca, vieneDeOtroSitio} from "../../lib/guardias.js";
+import { cuerpoJson, entero, mensajeParaAfuera, objeto, primeraFila, noEsDeAca, vieneDeOtroSitio, claveDeGeminiParaTareas, lasTareasTienenCuotaPropia} from "../../lib/guardias.js";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -167,7 +167,13 @@ export async function GET(pedido) {
   const no = noPuedePasar(pedido);
   if (no) return no;
   try {
-    return Response.json({ avance: primeraFila(await rpc("avance_de_vectores", {})) });
+    return Response.json({
+      avance: primeraFila(await rpc("avance_de_vectores", {})),
+      // Para que el panel pueda decir si vectorizar le está comiendo la cuota
+      // a las búsquedas de los visitantes o no. Es un sí/no: la clave nunca
+      // sale de acá.
+      cuotaPropia: lasTareasTienenCuotaPropia(),
+    });
   } catch (e) {
     console.error("vectorizar/avance:", e?.message, e?.detalle || "");
     return Response.json({ error: mensajeParaAfuera(e) }, { status: 500 });
@@ -279,9 +285,11 @@ export async function POST(pedido) {
           // son dos idiomas distintos, y mezclarlos no rompe la búsqueda: la
           // vuelve silenciosamente inútil. Que quede escrito es lo único que
           // permite darse cuenta a tiempo. Ver `vectorYModelo`.
+          // Con la clave aparte (ver claveDeGeminiParaTareas), vectorizar el
+          // corpus no le come la cuota a las búsquedas de los visitantes.
           const { valores, modelo } = await vectorYModelo(
             tramo.texto,
-            process.env.GEMINI_API_KEY,
+            claveDeGeminiParaTareas(),
             DIMENSION
           );
           return { ...tramo, embedding: valores, modelo };
