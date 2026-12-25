@@ -3256,3 +3256,80 @@ mismo método del diccionario —para cada palabra con letras ajenas, buscar su
 forma hebrea en el corpus limpio—, pero hay que mapearlas una por una y
 **todavía no se hizo**. Queda anotado acá con el método, no como una idea
 vaga.
+
+## 21. LOS AÑOS HEBREOS, Y LO QUE NO SE PUEDE ARREGLAR (25/12)
+
+### 21.1 El iud duplicado en los años
+
+Los años son el lugar donde más daño hace el OCR, porque es justo donde las
+traducciones inventaron fechas. Dos familias, las dos con la misma prueba de
+control (`igrot_90`, el texto digital limpio, donde la forma rota da **cero**):
+
+| rota | veces | buena | veces | buena en limpio | **rota en limpio** |
+| --- | --- | --- | --- | --- | --- |
+| תשיי"ד | 277 | תשי"ד | 639 | 232 | **0** |
+| תשיי"ז | 225 | תשי"ז | 895 | 197 | **0** |
+| תשיי"ח | 186 | תשי"ח | 681 | 235 | **0** |
+| תשיי"ט | 129 | תשי"ט | 598 | 313 | **0** |
+| תשיי"ב | 28 | תשי"ב | 622 | 137 | **0** |
+| תשיי"ג | 16 | תשי"ג | 561 | 160 | **0** |
+
+Y aparte, el año entero roto: `היתשכייב` por `ה'תשכ"ב`, donde fallan las dos
+marcas, el apóstrofo de los cinco mil y la gershayim. `היתש` no es una palabra
+hebrea: sólo puede ser un año mal leído.
+
+Lo del iud duplicado no es una lectura alternativa: **en la numeración hebrea
+el 20 se escribe כ, nunca יי**, así que `תשיי"ד` no es notación válida.
+
+**Aplicado** (`sql/anios_hebreos_rotos.sql`): **1.025 cartas**, respaldo en
+`respaldo_anios_2026_12_25`, cero formas rotas al terminar.
+
+**La confirmación más linda de toda la revisión:** la carta cuya traducción
+decía «18 de Iyar, 5718» tenía el año escrito `היתשטייו`. Ahora el texto dice
+`ה'תשט"ו`, que es 5715 — exactamente el año que se había deducido a mano
+leyendo el encabezado, por un camino completamente distinto. Las dos lecturas
+coinciden.
+
+Esa traducción fue la única que quedó marcada; se comprobó que el único cambio
+son las marcas del año y se le volvió a anotar el md5. Quedan 0.
+
+### 21.2 El editor de Supabase corta a los 60 segundos
+
+El archivo entero no entraba y dio «SQL query ran into an upstream timeout».
+**La transacción volvió atrás sola y no se escribió nada** —se verificó que la
+tabla de respaldo no existía—, que es exactamente para lo que está el `begin`.
+
+Para la próxima: un cambio que toca miles de filas hay que **partirlo en pasos
+sueltos** (respaldo, arreglo, control), no mandarlo como una transacción
+grande.
+
+### 21.3 LO QUE NO SE PUEDE ARREGLAR, y conviene que quede escrito
+
+**La gershayim en general: NO SE TOCA.** Se midió y el resultado fue el
+contrario del esperado. Las palabras más frecuentes con doble iud son
+**legítimas**, y abundan en el texto limpio:
+
+| palabra | veces | en el texto limpio | qué es |
+| --- | --- | --- | --- |
+| זיין | 4.353 | 359 | ídish, «ser» |
+| חיים | 3.025 | 707 | Jaim / vida |
+| אייך | 1.917 | 180 | ídish, «a ustedes» |
+| אייר | 1.841 | 426 | el mes de Iyar |
+| צייט | 1.040 | 85 | ídish, «tiempo» |
+| שייך | 652 | 94 | «corresponde» |
+
+Un arreglo masivo convertiría זיין en ז"ן y **destruiría el texto**. Sólo se
+tocan los años, que se reconocen porque empiezan con תש.
+
+**תשייג y תשייב (sin gershayim): AMBIGUOS.** Pueden ser תש"ג (5703) o תשי"ג
+(5713). El corpus cubre los dos períodos y no hay manera de elegir sin leer la
+carta. Se dejan.
+
+**Las letras de otros alfabetos: el método del diccionario NO sirve acá.** Se
+intentó reemplazar cada letra ajena por un comodín y buscar en el vocabulario
+del corpus. Falla: para `הפсах` (que es `הפסח`) propone `הפועל`, porque hay 144
+candidatos y elige el más frecuente. Y encima el OCR a veces cambia la
+longitud, así que ni siquiera coinciden los largos.
+
+Las 169 palabras (212 apariciones) **siguen pendientes**, y ahora se sabe que
+hay que mapearlas a mano, una por una: no hay atajo automático confiable.
