@@ -82,6 +82,9 @@ export default function Tareas() {
   // Cuando se agotó la cuota del día y la tarea está esperando a que vuelva:
   // guarda a qué hora piensa reintentar, para poder mostrarlo.
   const [esperandoLaCuota, setEsperandoLaCuota] = useState(null);
+  // Si el mantenimiento tiene su propia cuota de Gemini o le come la de los
+  // visitantes. Lo informa el servidor; acá sólo se muestra.
+  const [cuotaPropia, setCuotaPropia] = useState(null);
 
   // Una caja, y no un estado, porque el bucle la lee en cada vuelta y tiene
   // que ver el valor de AHORA, no el que había cuando arrancó.
@@ -126,6 +129,7 @@ export default function Tareas() {
       const d = await r.json();
       if (d.error) throw new Error(d.error);
       setAvance(d.avance);
+      if (typeof d.cuotaPropia === "boolean") setCuotaPropia(d.cuotaPropia);
       try {
         window.localStorage.setItem(RECORDAR, String(clave || "").trim());
       } catch {
@@ -518,6 +522,22 @@ export default function Tareas() {
               })}
               . Todo lo hecho hasta acá ya está guardado, así que si preferís cerrar también podés:
               apretá Empezar cuando quieras y sigue desde donde quedó.
+            </div>
+          )}
+
+          {/* Vectorizar y buscar comen de la misma cuota de Gemini, salvo que
+              haya una clave aparte para el mantenimiento. Mientras no la haya,
+              los días que se vectoriza el sitio se queda sin búsqueda por
+              significado para los visitantes, y eso conviene saberlo ANTES de
+              arrancar una tanda de varias horas. */}
+          {cuotaPropia === false && (
+            <div className="aviso">
+              Ojo: el mantenimiento está usando <strong>la misma cuota de Gemini que las
+              búsquedas del sitio</strong>, así que mientras esto corra los visitantes se
+              quedan sin búsqueda por significado. Para evitarlo se puede crear una clave
+              de Gemini en otro proyecto de Google y ponerla en Vercel como{" "}
+              <code>GEMINI_API_KEY_TAREAS</code> (y volver a desplegar). Sin eso igual
+              funciona todo, sólo que compartiendo el plato.
             </div>
           )}
 
