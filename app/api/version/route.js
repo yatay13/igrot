@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 // Tres veces seguidas estuvimos discutiendo si un arreglo estaba en Vercel o
 // no, mirando de refilón otras respuestas. Con esto se abre la dirección y se
 // lee la fecha: si es vieja, el despliegue no pasó, y no hay más que hablar.
-const PUBLICADO = "2026-12-25 · la cuota ya no parte el corpus en dos: un 429 corta en vez de cambiar de modelo";
+const PUBLICADO = "2026-12-25 · la tarea espera sola a que vuelva la cuota y sigue, sin volver a apretar nada";
 
 export async function GET() {
   return Response.json(
@@ -75,6 +75,10 @@ export async function GET() {
         // se puede confirmar que el arreglo está publicado ANTES de gastar un
         // día de cuota vectorizando.
         la_cuota_no_cambia_de_modelo: true,
+        // Con miles de llamadas por delante y cuota diaria, el trabajo lleva
+        // varios días. Antes había que acordarse de entrar cada mañana a
+        // apretar Empezar. Ahora se deja la pestaña abierta y sigue sola.
+        espera_sola_a_que_vuelva_la_cuota: true,
       },
     },
     { headers: { "Cache-Control": "no-store" } }
