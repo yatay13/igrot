@@ -2900,3 +2900,34 @@ Anotadas para no volver a investigarlas:
 | traducciones guardadas | 34 |
 
 Banco de pruebas: **312 tests**, todos en verde.
+
+### 17.11 Cómo hacer que vectorizar no le robe la búsqueda a los visitantes
+
+La cuota gratuita de Gemini es **del proyecto de Google**, no de la llamada. Y
+hasta ahora el mantenimiento (vectorizar, resumir) y las búsquedas de los
+visitantes salían con la misma clave, o sea que comían del mismo plato: **los
+días en que se vectoriza, el sitio se queda sin búsqueda por significado para
+todo el mundo**, y quien entra no tiene manera de enterarse de por qué. Con
+8.600 llamadas por delante, eso son varios días seguidos de buscador degradado.
+
+Se puede separar, y es gratis:
+
+1. Entrar a **aistudio.google.com**, con la misma cuenta de Google.
+2. Crear un proyecto **nuevo** (esto es lo que importa: la cuota va por
+   proyecto, así que una clave nueva dentro del mismo proyecto no sirve de
+   nada) y sacarle una API key.
+3. En **vercel.com → proyecto igrot → Settings → Environment Variables**,
+   agregar `GEMINI_API_KEY_TAREAS` con ese valor.
+4. **Volver a desplegar** (en Vercel las variables recién toman efecto en el
+   despliegue siguiente).
+
+A partir de ahí `/api/vectorizar` y `/api/resumir` usan esa clave, y
+`/api/buscar` y `/api/traducir` —las que usan los visitantes— siguen con la de
+siempre, con su cuota entera.
+
+**No es obligatorio.** Sin la variable, todo funciona exactamente como antes.
+El panel de `/tareas` avisa en pantalla cuál de las dos situaciones es la
+actual, así que se ve de un vistazo antes de arrancar una tanda larga.
+
+Comprobado que la clave nueva no se escapa en ningún mensaje de error: se tapa
+igual que las demás.
