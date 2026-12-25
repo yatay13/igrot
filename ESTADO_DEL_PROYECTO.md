@@ -3141,3 +3141,118 @@ traducción**, y queda anotado acá para no perderlo.
 
 **La traducción al francés** se corrigió igual que las castellanas (seis
 arreglos), aunque es la única en ese idioma.
+
+## 20. REVISIÓN DEL TEXTO DE TODAS LAS CARTAS (25/12)
+
+Ariel pidió revisar los errores de todo tipo en las cartas, no sólo en las
+traducciones. Se barrió el corpus entero —13.488 cartas, no una muestra—.
+
+### 20.1 El hallazgo grande: el apóstrofo leído como iud
+
+En hebreo rabínico el apóstrofo cierra abreviaturas: `שי'` (que viva), `כו'`
+(etcétera), `הי'` (fue), `הק'` (el santo). **El OCR lo lee como la letra iud**,
+así que `שי'` se vuelve `שיי` y la palabra deja de existir.
+
+No es sólo prolijidad. Rompe la búsqueda por texto —quien busca `שי'` no
+encuentra esas cartas— y, sobre todo, **es la causa de errores de traducción
+reales**: la revisión de ayer encontró «Sr. Arie Yehuda **SHEI** HaCohen»,
+donde el modelo tomó `שיי` por un nombre propio. Arreglarlo en el texto evita
+que vuelva a pasar en las ~13.400 cartas que todavía falta traducir.
+
+### 20.2 El primer método estuvo MAL, y conviene dejarlo escrito
+
+Buscar `שיי` como subcadena da **83% del corpus «roto»**. Es un disparate, y
+mirando diez casos reales se ve por qué: agarra `שייך` (corresponde),
+`שייכות` (relación) y `שיינען` (brillar, en ídish), que son palabras de
+verdad.
+
+El método que sí sirve tiene dos patas:
+
+1. **Palabra completa**, no subcadena.
+2. **Un diccionario de control.** Las cartas sueltas (`igrot_90`) vienen de
+   texto digital limpio, sin OCR. Ahí la forma con apóstrofo gana por goleada:
+   **5.838 `שי'` contra 8 `שיי`**. Si una palabra con apóstrofo es frecuente
+   allí y su versión con iud casi no aparece, la versión con iud es artefacto.
+
+El criterio separa los dos grupos solo, sin elegir a dedo:
+
+| Artefacto | veces | en el texto limpio | | Palabra de verdad | en el texto limpio |
+| --- | --- | --- | --- | --- | --- |
+| וכוי | 2.470 | **0** | | ידי (por medio de) | 281 |
+| שיי | 2.203 | **0** | | כדי (para) | 221 |
+| כוי | 2.020 | **0** | | בחיי | 123 |
+| היי | 1.186 | **3** | | חיי (vida de) | 88 |
+| הקי | 487 | **0** | | גוי | 35 |
+| שיהיי | 469 | **0** | | סיי (ídish) | 32 |
+
+Además se leyeron **34 casos reales con los ojos**: 34 de 34 resultaron ser el
+apóstrofo. La casa exige 95% antes de escribir sin mirar.
+
+El gradiente por origen del texto confirma todo: en los tomos con OCR propio
+(1, 2, 10, 11, 12) la forma rota se lleva el **89%**; en las cartas sueltas, el
+**0,14%**.
+
+### 20.3 Qué se hizo
+
+`sql/apostrofo_leido_como_iud.sql`, aplicado: **8.835 apariciones corregidas
+en 3.274 cartas** (24% del corpus). No se tocó `igrot_90`, que es el
+diccionario de control y hay que dejarlo sano para la próxima medición.
+
+Controles del archivo: respaldo completo en `respaldo_apostrofo_2026_12_25`;
+corta si el respaldo no guarda las cartas esperadas; al final exige que no
+quede ninguna forma rota **y** que ninguna carta haya cambiado de largo, que
+es la manera de comprobar que el reemplazo fue uno a uno.
+
+**Costo:** la cola de vectorización pasó de 4.774 a **7.409** cartas, porque
+2.635 que estaban al día cambiaron de texto. Es el precio de tener el texto
+bien, y esas cartas se revectorizan solas cuando Ariel corra `/tareas`.
+
+Las 7 traducciones cuya carta cambió se comprobaron una por una: el único
+cambio son los apóstrofos (mismo largo, mismo texto al quitar iud y
+apóstrofo), y además son justo las que se leyeron y corrigieron a mano contra
+el hebreo. Se les volvió a anotar el md5: quedan 0 desactualizadas.
+
+### 20.4 EL OTRO HALLAZGO: el sitio servía una copia vieja de la base
+
+Al verificar el arreglo apareció algo peor. La base estaba corregida
+—comprobado desde **dos sesiones distintas** del editor SQL— y el sitio seguía
+devolviendo el texto viejo.
+
+No era el CDN: la respuesta venía con `x-vercel-cache: MISS` y cambiarle la
+dirección tampoco servía. Era el **Data Cache de Next.js**: las respuestas de
+`fetch` quedan guardadas, en Vercel ese caché es persistente y se comparte
+entre invocaciones, y **declarar la ruta `force-dynamic` no alcanza**, porque
+eso decide si la página se vuelve a armar, no si el `fetch` de adentro sale de
+verdad a la base.
+
+Es de la peor clase de falla: no rompe nada, no avisa, y el lector ve datos que
+ya no existen. Para un corpus que se sigue corrigiendo, la base tiene que ser
+la única fuente.
+
+Arreglado en `pedirleALaBase`, que es por donde pasan todas las lecturas:
+`cache: "no-store"`. Acotado a la capa de la base; las llamadas a Gemini no lo
+llevan porque son POST y no se cachean. Lo guardan 6 tests en
+`pruebas/sin_cache_de_la_base.test.mjs`, incluido uno que comprueba que el
+`no-store` se aplique a lo que se manda y no quede declarado de adorno.
+
+### 20.5 Lo demás que se midió
+
+| Qué | Cartas | Estado |
+| --- | --- | --- |
+| Letras árabes | **0** | ya estaba limpio |
+| Letras cirílicas | 73 | pendiente, acotado |
+| Letras griegas | 120 | pendiente, acotado |
+| Caracteres de control | 2 | pendiente |
+| Texto de menos de 200 caracteres | 161 | revisar |
+| Texto de más de 20.000 | 6 | revisar |
+
+Las cirílicas y griegas **no son texto en ruso o griego**: son letras sueltas
+metidas dentro de palabras hebreas, reemplazando letras parecidas. Ejemplos
+leídos: `הקдеш` por `הקודש`, `העיюн` por `העיון`, `ומסוגλ` por `ומסוגל`,
+`זει"ע` por `זי"ע`.
+
+Son **169 palabras distintas en 212 apariciones**. Se puede resolver con el
+mismo método del diccionario —para cada palabra con letras ajenas, buscar su
+forma hebrea en el corpus limpio—, pero hay que mapearlas una por una y
+**todavía no se hizo**. Queda anotado acá con el método, no como una idea
+vaga.
