@@ -3333,3 +3333,75 @@ longitud, así que ni siquiera coinciden los largos.
 
 Las 169 palabras (212 apariciones) **siguen pendientes**, y ahora se sabe que
 hay que mapearlas a mano, una por una: no hay atajo automático confiable.
+
+## 22. LOS ÚLTIMOS ARREGLOS DEL TEXTO, Y LA HERRAMIENTA QUE QUEDÓ (25/12)
+
+### 22.1 Los caracteres de control: 2 cartas
+
+En `90) אגרות נוספים::...Terumo 5772` no eran caracteres sueltos. La carta
+tiene el cuerpo legible —se lee perfecto hasta
+«…ותלמודו (ירושלים, תשי"ח)»— y después **una cola entera donde cada letra se
+convirtió en un carácter de control**. Es texto perdido en la codificación: un
+carácter de control no guarda qué letra era, así que no se puede recuperar.
+
+Se quitaron los controles y los espacios que quedaban colgando: 2.726 → 2.534
+caracteres. **No se tocó una sola letra legible**; lo que se fue es invisible
+por definición, y mientras estaba ahí ensuciaba el índice de búsqueda y hacía
+figurar la carta con más texto del que tiene. La otra carta tenía uno solo.
+
+### 22.2 Las letras griegas y cirílicas: 16 de 169
+
+**Qué NO funcionó, para no repetirlo.** Reemplazar cada letra ajena por un
+comodín y quedarse con la candidata más frecuente del vocabulario: para
+`הפсах` (que es `הפסח`) propone `הפועל`, porque hay 144 candidatas. Y encima
+el OCR a veces cambia la longitud, así que ni los largos coinciden.
+
+**Qué sí funciona.** El mismo comodín, pero aceptando **sólo si hay UNA
+candidata**, y exigiendo además que esa candidata aparezca **2 o más veces**.
+Lo segundo importa: si apareciera una sola vez podría ser ella misma otra
+palabra rota, y el arreglo propagaría el error.
+
+De las 169, **18 pasan el filtro**. Se leyeron las 18 y se descartaron 2 a
+mano:
+
+- `חιריק` → `חטריק`: lo esperable era `חיריק` (la vocal *jirik*), así que la
+  candidata es a su vez un OCR roto.
+- `שδתוה` → `שהתוה`: no es una palabra reconocible.
+
+Las 16 restantes son claras: `ליכτικייט`→`ליכטיקייט`, `יוξאין`→`יוצאין`,
+`פאדеруנג`→`פאדערונג`, `תשלωמין`→`תשלומין`, `נצτοוה`→`נצטווה`,
+`הכλλלי`→`הכלכלי`, `כσנתים`→`כשנתים`… Aplicadas sobre 18 cartas.
+
+**Las otras 151 siguen pendientes** y necesitan mapeo a mano. Queda escrito
+que no hay atajo automático confiable.
+
+### 22.3 LA HERRAMIENTA: la tabla `vocabulario_hebreo`
+
+Calcular el vocabulario al vuelo (un `unnest` sobre las 13.488 cartas) era lo
+que hacía lentas todas las consultas de palabras, al punto de que el editor
+cortaba por tiempo. Ahora está materializado:
+
+```
+vocabulario_hebreo (palabra, veces, veces_en_limpio, largo)
+174.831 palabras distintas · 3.222.446 apariciones
+```
+
+`veces_en_limpio` cuenta las apariciones en `igrot_90`, que es el texto
+digital sin OCR y por eso sirve de **diccionario de control**: una forma que
+casi no aparece ahí es un artefacto. Es el criterio que resolvió el apóstrofo
+leído como iud (8.835 casos) y los años hebreos (1.025 cartas).
+
+Hay que regenerarla después de cada corrección grande del texto; el bloque
+para hacerlo está en `sql/alfabetos_y_control.sql`.
+
+### 22.4 Dónde quedó el corpus
+
+| | |
+| --- | --- |
+| Cartas | 13.488 |
+| Con el apóstrofo arreglado | 3.274 |
+| Con los años arreglados | 1.025 |
+| Con letras ajenas arregladas | 18 |
+| Con caracteres de control | 0 |
+| Traducciones desactualizadas | 0 |
+| Pendientes de vectorizar | ~7.750 |
