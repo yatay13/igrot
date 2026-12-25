@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 // Tres veces seguidas estuvimos discutiendo si un arreglo estaba en Vercel o
 // no, mirando de refilón otras respuestas. Con esto se abre la dirección y se
 // lee la fecha: si es vieja, el despliegue no pasó, y no hay más que hablar.
-const PUBLICADO = "2026-12-25 · la tarea espera sola a que vuelva la cuota y sigue, sin volver a apretar nada";
+const PUBLICADO = "2026-12-25 · el mantenimiento puede tener cuota propia y no robarle la busqueda a los visitantes";
 
 export async function GET() {
   return Response.json(
@@ -79,6 +79,9 @@ export async function GET() {
         // varios días. Antes había que acordarse de entrar cada mañana a
         // apretar Empezar. Ahora se deja la pestaña abierta y sigue sola.
         espera_sola_a_que_vuelva_la_cuota: true,
+        // Con GEMINI_API_KEY_TAREAS puesta en Vercel, vectorizar el corpus
+        // deja de comerle la cuota a las búsquedas de los visitantes.
+        cuota_aparte_para_el_mantenimiento: true,
       },
     },
     { headers: { "Cache-Control": "no-store" } }
