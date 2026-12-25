@@ -95,3 +95,47 @@ begin
     'select count(distinct btrim(replace(modelo, '' (deducido)'', ''''))) from vectores_de_carta where modelo is not null');
   execute d;
 end $$;
+
+-- ===========================================================================
+--  SEGUNDA PARTE: EL CASTELLANO TAMBIÉN ESTABA PARTIDO
+--
+--  Importa más que el hebreo, porque la búsqueda por significado compara la
+--  pregunta de la gente contra los tramos en CASTELLANO, no contra el hebreo.
+--
+--  Confirmación independiente, sin usar la columna `modelo`: se midió el
+--  parecido entre 20.000 pares de tramos en castellano y 8.758 (44%) dieron
+--  por debajo de 0,1. Si todos estuvieran en un espacio eso casi no pasaría.
+--  Y 44% es justo lo que predice un reparto 65/35: 2 × 0,65 × 0,35 = 45%.
+--
+--  Los espacios son del MODELO, no del idioma, así que los tramos 'es' se
+--  clasifican contra las mismas referencias hebreas.
+--
+--  Resultado: 1.827 de 13.806 tramos en castellano (13,2%) en el espacio
+--  equivocado — 1.763 canónicos (idx 0) y 64 extra (resúmenes de pedazos de
+--  cartas fusionadas).
+--
+--  Se SACAN del índice en vez de marcarse, porque el detector del castellano
+--  no mira el md5: lo que no está, lo vuelve a calcular. No se pierde nada,
+--  el texto sale del resumen y los temas que están en la base. Igual queda
+--  respaldado el texto (sin el vector, que es lo que no sirve).
+-- ===========================================================================
+
+create table if not exists respaldo_castellano_espacio_malo_2026_12_25 (
+  carta_id text, idx int, idioma text, texto text, guardado_en timestamptz default now());
+alter table respaldo_castellano_espacio_malo_2026_12_25 enable row level security;
+
+with ref2 as (select k.embedding e from chunks k join vectores_de_carta v on v.carta_id=k.carta_id
+  where v.modelo='gemini-embedding-2' and k.idioma in ('he','heb','hebreo') and k.idx=0),
+ref1 as (select k.embedding e from chunks k join vectores_de_carta v on v.carta_id=k.carta_id
+  where v.modelo='gemini-embedding-001' and k.idioma in ('he','heb','hebreo') and k.idx=0),
+malos as (select k.carta_id, k.idx, k.idioma, k.texto from chunks k
+  where k.idioma='es'
+    and (select max(1-(k.embedding<=>r.e)) from ref1 r) >= (select max(1-(k.embedding<=>r.e)) from ref2 r))
+insert into respaldo_castellano_espacio_malo_2026_12_25 (carta_id, idx, idioma, texto)
+select carta_id, idx, idioma, texto from malos;
+
+delete from chunks k
+using respaldo_castellano_espacio_malo_2026_12_25 r
+where k.idioma='es' and k.carta_id=r.carta_id and k.idx=r.idx;
+
+-- Queda: viejos 4.730 (hebreo) + castellano_falta 1.761 + castellano_viejo 2.082
