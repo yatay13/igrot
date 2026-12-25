@@ -462,8 +462,10 @@ export default function Tareas() {
           <h2>Vectorizar el corpus</h2>
           <p className="resumen">
             Calcula los vectores en hebreo de las cartas que no los tienen, y vuelve a
-            calcular los que quedaron viejos porque el texto cambió. Se puede parar y
-            seguir cuando quieras: lo hecho no se repite.
+            calcular los que quedaron viejos: porque el texto cambió, o porque se
+            hicieron con otro modelo y quedaron en un espacio distinto del resto del
+            corpus. Se puede parar y seguir cuando quieras: lo hecho no se repite, y si
+            se agota la cuota del día espera sola y sigue.
           </p>
 
           <div className="campo">
