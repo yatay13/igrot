@@ -9,18 +9,23 @@
 //  falla con un error que se vea, devuelve cosas que no tienen nada que ver.
 //
 //  El sitio no elegía modelo: usaba el primero que Gemini le ofreciera. El
-//  25/12 el registro de /tareas mostró que estaba vectorizando con
-//  `gemini-embedding-2-preview`, mientras el corpus estaba hecho con otro. Se
-//  midió contra la base y los dos resultaron compatibles — pero eso fue
-//  suerte, y la suerte no se testea. Lo que se testea es que la próxima vez
-//  el sitio prefiera el modelo que ya hizo el corpus, y que quede anotado
-//  cuál usó, que es lo único que permite darse cuenta a tiempo.
+//  25/12 se midió si los dos modelos eran compatibles y pareció que sí; esa
+//  medición estaba MAL HECHA (comparaba por fecha, y los dos grupos tenían el
+//  mismo modelo). Bien medida dio 0,0051 de parecido cruzado: son espacios
+//  ortogonales. El corpus estaba partido en dos mitades que no se hablaban,
+//  8.758 cartas contra 4.730, y un tercio era invisible para la búsqueda.
+//
+//  LA CAUSA, que es lo que cuida el último bloque de este archivo: cuando el
+//  modelo preferido se quedaba sin cuota, el código pasaba al siguiente modelo
+//  y seguía guardando. Cambiar de modelo por cuota no arregla nada —la cuota
+//  es del proyecto y la comparten todos— y parte el corpus en dos. Como la
+//  cuota se agota todos los días, volvía a pasar en cada tanda.
 // ===========================================================================
 
-import { test, describe, beforeEach } from "node:test";
+import { test, describe, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 
-import { conElModeloDelCorpusAdelante } from "../app/lib/servicios.js";
+import { conElModeloDelCorpusAdelante, vectorYModelo } from "../app/lib/servicios.js";
 
 // ===========================================================================
 describe("elegir el modelo: se prefiere el que ya hizo el corpus", () => {
@@ -124,5 +129,110 @@ describe("el nombre del modelo que entra a la base", () => {
 
   test("vacío o ausente es nulo, no cadena vacía", () => {
     for (const n of ["", "   ", null, undefined]) assert.equal(aceptable(n), null);
+  });
+});
+
+// ===========================================================================
+//  QUE LA CUOTA NO PARTA EL CORPUS EN DOS
+//
+//  Esto es lo que de verdad rompió el buscador, así que va probado de punta a
+//  punta con un `fetch` de mentira: se mira qué llamadas SALEN, no lo que el
+//  código dice de sí mismo.
+// ===========================================================================
+describe("cuando se agota la cuota NO se cambia de modelo", () => {
+  const fetchDeVerdad = globalThis.fetch;
+
+  // La lista que devuelve Gemini: dos modelos de embeddings, en este orden.
+  const listaDeModelos = {
+    models: [
+      { name: "models/gemini-embedding-2", supportedGenerationMethods: ["embedContent"] },
+      { name: "models/gemini-embedding-001", supportedGenerationMethods: ["embedContent"] },
+    ],
+  };
+
+  const respuesta = (cuerpo, status = 200) => ({
+    ok: status >= 200 && status < 300,
+    status,
+    json: async () => cuerpo,
+    text: async () => JSON.stringify(cuerpo),
+  });
+
+  const cuotaDelDia = {
+    error: {
+      code: 429,
+      message: "Quota exceeded",
+      details: [{ violations: [{ quotaId: "GenerateRequestsPerDayPerProject", quotaMetric: "generate_requests" }] }],
+    },
+  };
+
+  let pedidos;
+  beforeEach(() => {
+    pedidos = [];
+  });
+  afterEach(() => {
+    globalThis.fetch = fetchDeVerdad;
+  });
+
+  // Los que piden un vector, en orden, sin la lista de modelos ni la base.
+  const modelosPedidos = () =>
+    pedidos
+      .filter((u) => u.includes(":embedContent"))
+      .map((u) => u.match(/models\/([^:]+):embedContent/)?.[1]);
+
+  test("un 429 por cuota corta: no se prueba el modelo siguiente", async () => {
+    globalThis.fetch = async (url) => {
+      const u = String(url);
+      pedidos.push(u);
+      if (u.includes("/models?")) return respuesta(listaDeModelos);
+      return respuesta(cuotaDelDia, 429);
+    };
+
+    await assert.rejects(() => vectorYModelo("probando", "clave-de-mentira", 1536));
+
+    // LO IMPORTANTE: se pidió UN solo modelo, no dos. Si acá aparecieran los
+    // dos, cada tanda que se queda sin cuota volvería a partir el corpus.
+    assert.deepEqual(modelosPedidos(), ["gemini-embedding-2"]);
+  });
+
+  test("el error dice que fue la cuota del día, para poder retomar mañana", async () => {
+    globalThis.fetch = async (url) => {
+      const u = String(url);
+      pedidos.push(u);
+      if (u.includes("/models?")) return respuesta(listaDeModelos);
+      return respuesta(cuotaDelDia, 429);
+    };
+
+    const e = await vectorYModelo("probando", "clave-de-mentira", 1536).catch((x) => x);
+    assert.equal(e.cuota, "dia");
+    assert.match(e.message, /cuota DEL DÍA/);
+  });
+
+  test("si el modelo NO EXISTE sí se prueba el siguiente (404 no es cuota)", async () => {
+    globalThis.fetch = async (url) => {
+      const u = String(url);
+      pedidos.push(u);
+      if (u.includes("/models?")) return respuesta(listaDeModelos);
+      if (u.includes("gemini-embedding-2:")) return respuesta({ error: "no existe" }, 404);
+      return respuesta({ embedding: { values: Array(1536).fill(0.1) } });
+    };
+
+    const { modelo, valores } = await vectorYModelo("probando", "clave-de-mentira", 1536);
+    assert.equal(modelo, "gemini-embedding-001");
+    assert.equal(valores.length, 1536);
+    // Acá sí tienen que aparecer los dos: el primero no existe, el segundo anda.
+    assert.deepEqual(modelosPedidos(), ["gemini-embedding-2", "gemini-embedding-001"]);
+  });
+
+  test("si el primero anda, no se molesta a ningún otro", async () => {
+    globalThis.fetch = async (url) => {
+      const u = String(url);
+      pedidos.push(u);
+      if (u.includes("/models?")) return respuesta(listaDeModelos);
+      return respuesta({ embedding: { values: Array(1536).fill(0.2) } });
+    };
+
+    const { modelo } = await vectorYModelo("probando", "clave-de-mentira", 1536);
+    assert.equal(modelo, "gemini-embedding-2");
+    assert.deepEqual(modelosPedidos(), ["gemini-embedding-2"]);
   });
 });
