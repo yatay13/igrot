@@ -305,10 +305,48 @@ export function limpiarMensaje(texto, ...extras) {
   return t;
 }
 
+/**
+ * Con qué clave de Gemini sale una TAREA DE MANTENIMIENTO (vectorizar, resumir).
+ *
+ * POR QUÉ EXISTE ESTO.
+ *
+ * La cuota gratuita de Gemini es **del proyecto**, no de la llamada. Y hasta
+ * ahora las tareas y las búsquedas de los visitantes salían con la misma
+ * clave, así que comían del mismo plato: los días en que se vectoriza el
+ * corpus —y vectorizarlo entero lleva varios— el sitio se quedaba sin
+ * búsqueda por significado para TODO EL MUNDO. Quien entraba esos días veía
+ * un buscador peor sin enterarse de por qué.
+ *
+ * Con `GEMINI_API_KEY_TAREAS` puesta (una clave de OTRO proyecto de Google,
+ * que es lo que le da otra cuota), el mantenimiento gasta de su propio plato
+ * y los visitantes siguen con la búsqueda entera.
+ *
+ * Si no está, todo sigue funcionando exactamente como antes con la clave de
+ * siempre. No rompe nada: es una mejora opcional.
+ */
+export function claveDeGeminiParaTareas() {
+  const aparte = String(process.env.GEMINI_API_KEY_TAREAS || "").trim();
+  return aparte || process.env.GEMINI_API_KEY;
+}
+
+/** Si el mantenimiento está usando una cuota aparte de la de los visitantes. */
+export function lasTareasTienenCuotaPropia() {
+  const aparte = String(process.env.GEMINI_API_KEY_TAREAS || "").trim();
+  const deSiempre = String(process.env.GEMINI_API_KEY || "").trim();
+  return Boolean(aparte) && aparte !== deSiempre;
+}
+
 /** El mensaje corto que se le muestra al visitante, ya limpio y recortado. */
 export function mensajeParaAfuera(e) {
   const crudo = e?.message ?? String(e);
-  return limpiarMensaje(crudo, process.env.GEMINI_API_KEY, process.env.SUPABASE_KEY).slice(
+  return limpiarMensaje(
+    crudo,
+    process.env.GEMINI_API_KEY,
+    // La clave de las tareas también se tapa: es una clave de Gemini como
+    // cualquier otra y no tiene por qué aparecer en un error ni en un registro.
+    process.env.GEMINI_API_KEY_TAREAS,
+    process.env.SUPABASE_KEY
+  ).slice(
     0,
     300
   );
