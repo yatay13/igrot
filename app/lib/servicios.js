@@ -575,12 +575,30 @@ function achicarElVectorDeLaConsulta(valores) {
 export const TIEMPOS_DE_INTENTO_MS = [TIEMPO_SUPABASE_MS, 8000];
 
 async function pedirleALaBase(url, opciones, tiempos = TIEMPOS_DE_INTENTO_MS) {
+  // NUNCA SERVIR UNA COPIA VIEJA DE LA BASE.
+  //
+  // Next.js guarda las respuestas de `fetch` en su Data Cache, que en Vercel
+  // es persistente y se comparte entre invocaciones. Que la ruta esté
+  // declarada `force-dynamic` NO alcanza: eso decide si la PÁGINA se vuelve a
+  // armar, no si el `fetch` de adentro va de verdad a la base.
+  //
+  // Lo encontró una corrección del corpus: se arreglaron 3.274 cartas en
+  // Supabase, se comprobó desde dos sesiones distintas del editor SQL que la
+  // base estaba bien, y el sitio seguía devolviendo el texto viejo. No era el
+  // CDN (la respuesta venía con x-vercel-cache: MISS, y cambiar la dirección
+  // tampoco servía): era esta capa, que no depende de la dirección de
+  // entrada.
+  //
+  // Es de la peor clase de falla: no rompe nada, no avisa, y el lector ve
+  // datos que ya no existen. Para un corpus que se sigue corrigiendo, la base
+  // tiene que ser la única fuente.
+  const sinCache = { ...opciones, cache: "no-store" };
   const arranque = Date.now();
   for (let i = 0; i < tiempos.length; i++) {
     const ultimo = i === tiempos.length - 1;
     const t0 = Date.now();
     try {
-      const r = await pedirConTiempo(url, opciones, tiempos[i], "la base");
+      const r = await pedirConTiempo(url, sinCache, tiempos[i], "la base");
       // Que quede escrito cuando un reintento salva la búsqueda: es la prueba
       // de que el problema de fondo sigue ahí aunque el visitante no lo note.
       if (i > 0) {
