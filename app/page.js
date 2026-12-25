@@ -471,6 +471,19 @@ export default function Pagina() {
   const [consultaHecha, setConsultaHecha] = useState("");
   const palabras = useMemo(() => palabrasParaResaltar(consultaHecha), [consultaHecha]);
 
+  // EL TÍTULO DE LA PESTAÑA DICE QUÉ SE BUSCÓ.
+  //
+  // Era siempre «Igrot Kodesh — buscador», dijera lo que dijera la búsqueda.
+  // Con tres pestañas abiertas comparando temas no se distinguía ninguna, en
+  // el historial del navegador todas las visitas se veían iguales, y al
+  // guardar o compartir el enlace de una búsqueda el nombre no decía nada de
+  // lo que había adentro.
+  useEffect(() => {
+    const base = "Igrot Kodesh — buscador";
+    const q = String(consultaHecha || "").trim();
+    document.title = q ? `${q} — ${base}` : base;
+  }, [consultaHecha]);
+
   useEffect(() => {
     fetch("/api/facetas")
       .then(leerJson)
@@ -1069,8 +1082,11 @@ export default function Pagina() {
                 <b>{resultados.length}</b> carta{resultados.length === 1 ? "" : "s"}
               </>
             )}
-            {" · "}
+            {/* El separador va DENTRO del span de los atajos. Estaba afuera, y
+                como en el celular los atajos se ocultan, la línea terminaba en
+                un «·» suelto colgando después de «las primeras 20». */}
             <span className="teclas">
+              {" · "}
               <kbd>j</kbd> <kbd>k</kbd> para recorrerlas, <kbd>Enter</kbd> para abrir
               el original
             </span>
@@ -1392,6 +1408,14 @@ function Resultado({
 
   const fecha = fechaLegible(carta.fecha_gregoriana);
   const hebrea = detalle?.fecha_hebrea_texto;
+
+  // El título de la ficha va eligiendo el primer dato que sirva para
+  // distinguir una carta de otra: el número, y si no hay, la fecha, y si
+  // tampoco, el año. Acá se anota cuál se llevó, para que el renglón de
+  // abajo no lo repita.
+  const tituloYaDiceLaFecha = !(esTomoImpreso(libro) && carta.numero_carta) && Boolean(fecha);
+  const tituloYaDiceElAnio =
+    !(esTomoImpreso(libro) && carta.numero_carta) && !fecha && Boolean(carta.anio_gregoriano);
   const traduccion = traducciones[idioma];
 
   async function traducir() {
@@ -1474,6 +1498,11 @@ function Resultado({
           posición dentro del recorte del que salió. Mostrarlo ponía
           «Carta א» en 136 cartas distintas, que es justo lo que el título
           tiene que evitar. En las sueltas se salta al siguiente dato. */}
+      {/* QUÉ DATO SE LLEVÓ EL TÍTULO, para no repetirlo abajo. El título usa
+          la fecha sólo cuando no hay número de carta, y el año sólo cuando no
+          hay ninguno de los dos. Sin esto la ficha decía «Carta del 8 de
+          agosto de 1958» y justo debajo «Tomo 16 · pág. 104 · 8 de agosto de
+          1958»: el mismo dato dos veces en dos renglones seguidos. */}
       <h2>
         Carta
         {esTomoImpreso(libro) && carta.numero_carta ? (
@@ -1520,8 +1549,10 @@ function Resultado({
         {esTomoImpreso(libro) && carta.pagina_inicio != null && (
           <span>pág. {carta.pagina_inicio}</span>
         )}
-        {fecha && <span>{fecha}</span>}
-        {!fecha && carta.anio_gregoriano && <span>{carta.anio_gregoriano}</span>}
+        {fecha && !tituloYaDiceLaFecha && <span>{fecha}</span>}
+        {!fecha && carta.anio_gregoriano && !tituloYaDiceElAnio && (
+          <span>{carta.anio_gregoriano}</span>
+        )}
         {hebrea && (
           <span>
             <bdi dir="rtl">{hebrea}</bdi>
