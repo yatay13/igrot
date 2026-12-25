@@ -2680,8 +2680,10 @@ al doble de velocidad. Una sola pestaña por vez.
 
 ### 16.6 Lo que quedó sin hacer
 
-- **1.462 cartas cuyo texto empieza a mitad de frase.** Posibles fragmentos que
-  la fusión no detectó. Sin mirar todavía.
+- **Las cartas cuyo texto empieza a mitad de frase.** *(Actualizado el 25/12:
+  esto ya se trabajó. Se hicieron dos tandas de fusión —49 cartas reparadas— y
+  las 27 candidatas que quedaban con el criterio fuerte se leyeron una por una
+  y se descartaron. Ver 17.8.)*
 - La carpeta `מתורגמות` y el tomo תשל"ט, sin ingerir.
 - 1.411 cartas sin año gregoriano.
 - 73 cartas con cirílico en el cuerpo, dejadas a propósito (son citas).
