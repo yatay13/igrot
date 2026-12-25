@@ -1,5 +1,5 @@
 import { generarJson, rpc, tabla, primeraFila } from "../../lib/servicios.js";
-import { cuerpoJson, entero, mensajeParaAfuera, objeto, noEsDeAca, vieneDeOtroSitio} from "../../lib/guardias.js";
+import { cuerpoJson, entero, mensajeParaAfuera, objeto, noEsDeAca, vieneDeOtroSitio, claveDeGeminiParaTareas} from "../../lib/guardias.js";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -203,7 +203,9 @@ export async function POST(pedido) {
   const restante = () => PRESUPUESTO_MS - (Date.now() - empezo);
 
   try {
-    const apiKey = process.env.GEMINI_API_KEY;
+    // Igual que en vectorizar: si hay una clave aparte para el mantenimiento,
+    // se usa esa, y los visitantes conservan su cuota entera.
+    const apiKey = claveDeGeminiParaTareas();
     if (!apiKey) {
       return Response.json({ error: "falta GEMINI_API_KEY en el servidor" }, { status: 500 });
     }
