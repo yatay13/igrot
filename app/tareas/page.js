@@ -27,6 +27,38 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 const RECORDAR = "igrot-clave-de-tareas";
 
+// Cuántas veces se banca esperar a que vuelva la cuota del día antes de
+// darse por vencida. Siete son siete días: alcanza para terminar el corpus
+// entero dejando la pestaña abierta, y evita que quede girando para siempre
+// si algo anda mal y la cuota nunca vuelve.
+const MAXIMAS_ESPERAS_DE_CUOTA = 7;
+
+const dormir = (ms) => new Promise((listo) => setTimeout(listo, Math.max(0, ms)));
+
+/**
+ * A qué hora vuelve la cuota diaria de Gemini.
+ *
+ * Google la renueva a medianoche hora del Pacífico. No se hace la cuenta de
+ * husos a mano —el horario de verano la rompe— sino que se le pregunta al
+ * propio navegador qué hora es allá, y se calcula cuánto falta para que ese
+ * reloj dé la vuelta. Se agregan quince minutos de yapa: llegar temprano
+ * significa gastar un pedido para que lo rechacen y volver a esperar.
+ */
+function cuandoVuelveLaCuota(ahora = new Date()) {
+  const MEDIA_HORA_EXTRA = 15 * 60 * 1000;
+  try {
+    const allá = new Date(ahora.toLocaleString("en-US", { timeZone: "America/Los_Angeles" }));
+    const faltaParaMedianoche =
+      (24 - allá.getHours()) * 3600000 -
+      allá.getMinutes() * 60000 -
+      allá.getSeconds() * 1000;
+    return ahora.getTime() + faltaParaMedianoche + MEDIA_HORA_EXTRA;
+  } catch {
+    // Si el navegador no conoce la zona, se espera seis horas y se prueba.
+    return ahora.getTime() + 6 * 3600000;
+  }
+}
+
 /** Cuánto tarda, dicho en castellano. */
 function enCastellano(segundos) {
   if (!Number.isFinite(segundos) || segundos <= 0) return "un momento";
@@ -47,6 +79,9 @@ export default function Tareas() {
   const [hechasEnEstaVuelta, setHechasEnEstaVuelta] = useState(0);
   const [faltabanAlEmpezar, setFaltabanAlEmpezar] = useState(null);
   const [empezoEn, setEmpezoEn] = useState(null);
+  // Cuando se agotó la cuota del día y la tarea está esperando a que vuelva:
+  // guarda a qué hora piensa reintentar, para poder mostrarlo.
+  const [esperandoLaCuota, setEsperandoLaCuota] = useState(null);
 
   // Una caja, y no un estado, porque el bucle la lee en cada vuelta y tiene
   // que ver el valor de AHORA, no el que había cuando arrancó.
@@ -120,6 +155,7 @@ export default function Tareas() {
     let vaciasSeguidas = 0;
     let fallosSeguidos = 0;
     let pausasSinAvanzar = 0;
+    let esperasDeCuota = 0;
 
     // PRIMERO EL HEBREO Y DESPUÉS EL CASTELLANO, SIN QUE HAGA FALTA VOLVER.
     // Son dos trabajos distintos —el hebreo es el texto de la carta, el
@@ -161,20 +197,50 @@ export default function Tareas() {
         hechas += d.hechas || 0;
         setHechasEnEstaVuelta(hechas);
 
-        // SE ACABÓ LA CUOTA DEL DÍA. Esperar no sirve: no vuelve en un
-        // minuto, vuelve cuando Google la renueva. Parar y decirlo es lo
-        // único honesto; la alternativa es dejarte mirando una pausa de
-        // sesenta segundos que se repite contra las mismas cartas.
+        // SE ACABÓ LA CUOTA DEL DÍA.
+        //
+        // Antes esto paraba y había que volver al otro día a apretar Empezar.
+        // Con miles de llamadas por delante eso son varios días de acordarse
+        // de entrar, y alcanza con olvidarse una vez para que el trabajo
+        // quede a medias. Ahora la tarea espera sola a que la cuota vuelva y
+        // sigue: se deja la pestaña abierta y listo.
+        //
+        // No se espera un minuto en vano: se calcula cuándo renueva Google
+        // (medianoche hora del Pacífico) y se duerme hasta un rato después.
+        // Se puede parar en cualquier momento con el botón de siempre.
         if (d.cuotaDelDia) {
-          setError(
-            "Se agotó la cuota DIARIA de Gemini para embeddings. Esperar no " +
-              "sirve: vuelve cuando Google la renueva (suele ser a medianoche " +
-              "hora del Pacífico, unas 5 de la mañana en Buenos Aires). Todo " +
-              "lo vectorizado está guardado: mañana apretá Empezar y sigue " +
-              "desde acá."
+          esperasDeCuota++;
+          if (esperasDeCuota > MAXIMAS_ESPERAS_DE_CUOTA) {
+            setError(
+              "Se agotó la cuota del día otra vez, y ya van " +
+                MAXIMAS_ESPERAS_DE_CUOTA +
+                " esperas. Paro acá para no dejar la pestaña dando vueltas " +
+                "sola. Todo lo hecho está guardado: apretá Empezar cuando " +
+                "quieras y sigue desde donde quedó."
+            );
+            anotar("demasiadas esperas de cuota · paro");
+            break;
+          }
+
+          const vuelveEn = cuandoVuelveLaCuota();
+          setEsperandoLaCuota(vuelveEn);
+          anotar(
+            `se agotó la cuota del día · espero hasta ${new Date(vuelveEn).toLocaleString()} y sigo solo`
           );
-          anotar("se agotó la cuota del día · paro");
-          break;
+
+          // Se duerme de a poco para que el botón de parar siga respondiendo
+          // y para que, si la máquina estuvo suspendida, al despertarse mire
+          // el reloj de verdad en vez de confiar en un temporizador largo.
+          while (!quieroParar.current && Date.now() < vuelveEn) {
+            await dormir(Math.min(30000, vuelveEn - Date.now()));
+          }
+          setEsperandoLaCuota(null);
+          if (quieroParar.current) break;
+
+          anotar("debería haber vuelto la cuota · retomo");
+          pausasSinAvanzar = 0;
+          fallosSeguidos = 0;
+          continue;
         }
 
         // Gemini pidió un respiro. No es un error: en un trabajo de once mil
@@ -254,6 +320,7 @@ export default function Tareas() {
     }
 
     setCorriendo(false);
+    setEsperandoLaCuota(null);
     if (quieroParar.current) anotar("parado a mano");
   }
 
@@ -422,7 +489,7 @@ export default function Tareas() {
               onClick={empezar}
               disabled={!clave || corriendo}
             >
-              {corriendo ? "Trabajando…" : "Empezar"}
+              {corriendo ? (esperandoLaCuota ? "Esperando la cuota…" : "Trabajando…") : "Empezar"}
             </button>
             <button
               type="button"
@@ -434,6 +501,23 @@ export default function Tareas() {
               Parar
             </button>
           </div>
+
+          {/* Se agotó la cuota del día y la tarea está esperando sola. Lo
+              importante acá es que se entienda que NO hay que hacer nada:
+              basta con no cerrar la pestaña. */}
+          {esperandoLaCuota && (
+            <div className="aviso">
+              Se agotó la cuota de Gemini por hoy. <strong>No hace falta que hagas nada:</strong>{" "}
+              dejá esta pestaña abierta y la tarea sigue sola cuando la cuota vuelva, cerca de{" "}
+              {new Date(esperandoLaCuota).toLocaleString("es-AR", {
+                weekday: "long",
+                hour: "2-digit",
+                minute: "2-digit",
+              })}
+              . Todo lo hecho hasta acá ya está guardado, así que si preferís cerrar también podés:
+              apretá Empezar cuando quieras y sigue desde donde quedó.
+            </div>
+          )}
 
           {error && <div className="aviso mal">{error}</div>}
 
