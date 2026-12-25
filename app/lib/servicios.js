@@ -431,6 +431,22 @@ export async function vectorYModelo(texto, apiKey, dimension = 1536) {
     if (cual === "dia") ultimoError += " · se agotó la cuota DEL DÍA";
     if (cual === "minuto") ultimoError += " · fue muy rápido (cuota por minuto)";
     cuotaAgotada = cual || cuotaAgotada;
+
+    // CORTE POR CUOTA. Si el modelo preferido se quedó sin cuota, NO se pasa
+    // al siguiente. Son dos cosas distintas:
+    //
+    //   «este modelo no existe o no anda» -> probar otro tiene sentido.
+    //   «se acabó la cuota»               -> probar otro no arregla nada,
+    //                                        porque la cuota es DEL PROYECTO
+    //                                        y la comparten todos los modelos.
+    //
+    // Y encima hace daño: cada modelo arma un espacio vectorial propio, así
+    // que el vector que se guarde con el modelo de repuesto queda en otro
+    // espacio y la carta se vuelve invisible para las búsquedas. Así fue como
+    // el corpus terminó partido en dos mitades que no se hablaban: la cuota se
+    // agotaba, el código caía al modelo siguiente y seguía guardando como si
+    // nada. Es preferible frenar y que la tarea se retome mañana.
+    if (r.status === 429) break;
   }
   const e = new Error(`no pude vectorizar (${ultimoError})`);
   e.cuota = cuotaAgotada;
