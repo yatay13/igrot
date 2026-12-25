@@ -869,6 +869,23 @@ function armarPrompt(texto, nombreIdioma, parte, total, insistir) {
       `lectura y abreviaturas. Traducí el sentido y desplegá las abreviaturas ` +
       `cuando estén claras.`,
     `Si una parte es ilegible, poné [ilegible] en vez de inventar.`,
+    // LAS FECHAS Y LOS NOMBRES NO SE ADIVINAN.
+    //
+    // La regla de arriba no alcanzaba. Una fecha estropeada por el OCR no se
+    // ve «ilegible»: se ven letras, mal leídas, y el modelo las «descifra»
+    // inventando una fecha entera que suena verosímil. Caso real encontrado
+    // en una traducción guardada: el hebreo decía `ו' מר-חשון ה'תשט"ו`
+    // —6 de Jeshván de 5715— y la traducción puso «18 de Iyar, 5718». Ni el
+    // día, ni el mes, ni el año. En un corpus que se usa para citar cartas,
+    // una fecha inventada es peor que una fecha que falta: nadie la verifica
+    // porque no parece rota.
+    `Las fechas del encabezado NO se adivinan ni se "corrigen". Traducí el ` +
+      `día, el mes y el año tal como están escritos. Si alguno no se entiende ` +
+      `por el OCR, dejá esa parte en hebreo entre corchetes —por ejemplo ` +
+      `[היתשטייו]— en vez de deducir cuál habrá sido.`,
+    `Lo mismo con los nombres propios, los acrónimos y los títulos ` +
+      `honoríficos: si no estás seguro de qué dicen, dejalos en hebreo entre ` +
+      `corchetes. Nunca inventes una palabra que suene parecido.`,
     `Conservá los saltos de párrafo.`,
     total > 1
       ? `El tramo puede empezar o terminar en mitad de una frase: traducí lo ` +
