@@ -1,0 +1,72 @@
+-- ===========================================================================
+--  LETRAS DE OTROS ALFABETOS, SEGUNDA TANDA: 80 palabras (27/12/2026)
+--
+--  En diciembre se arreglaron 16 de las 169 palabras hebreas con letras
+--  griegas o cirílicas metidas adentro, con un método automático: comodín +
+--  una sola candidata en el vocabulario. Las otras 151 quedaron anotadas
+--  como «hay que mapearlas a mano, no hay atajo».
+--
+--  ---------------------------------------------------------------------
+--  LO QUE SE ENTENDIÓ AHORA, y cambia todo: NO es una sustitución de letra
+--  por letra. El OCR, al no poder leer un pedazo de palabra hebrea, lo
+--  escribe TRANSLITERADO en griego o cirílico, fonéticamente:
+--
+--      הקдеш   = ha-ko-DESH   -> הקודש
+--      בруклин = BRUKLIN      -> ברוקלין
+--      הנмол   = ha-NI-MOL    -> הנמול
+--      ומתхила = u-mat-JI-LA  -> ומתחילה
+--      הפсах   = ha-PE-SAJ    -> הפסח
+--
+--  Por eso el método del comodín fallaba: los pedazos no miden lo mismo
+--  («сах» son tres signos para dos letras). Y por eso ahora SÍ se pueden
+--  leer: hay que pronunciarlas, no mapearlas.
+--
+--  ---------------------------------------------------------------------
+--  CÓMO SE HIZO, y el control:
+--
+--  1. Se armó la tabla alfabetos_2026_12_27 con las 142 palabras rotas
+--     NUMERADAS. Numerarlas importa: así la corrección se escribe contra un
+--     número y nunca hay que volver a tipear la palabra rota, que es donde
+--     se cuela un error invisible.
+--  2. Se leyeron las 142 y se propuso una corrección para 80.
+--  3. Control automático: ¿la palabra propuesta existe en el corpus?
+--     45 aparecen 2 o más veces tal cual; otras 22 se sostienen por su raíz
+--     (la misma palabra sin el prefijo ו/ה/ש/כ/ב/ל o sin el sufijo).
+--     Las 13 restantes son formas raras pero bien formadas
+--     (המאקסימלית, ותלמידותיהם, קרלינר, אריינצונעהמען).
+--  4. CONTROL QUE SÍ ENCONTRÓ ERRORES: leer la palabra EN SU FRASE. De 24
+--     miradas en contexto, 4 estaban mal y el contexto las corrigió:
+--       התקпка   -> no התקפה («el ataque») sino התקווה: dice
+--                   «שאז התקווה חזקה», la esperanza es fuerte.
+--       נעмец    -> no נעמעץ sino נעמען: «שעמען זיך נעמען צדקה»,
+--                   se avergüenzan de TOMAR tzedaká.
+--       עצμος    -> no עצמות sino עצמם: «להשיגם בכח עצמם», por su
+--                   propia fuerza.
+--       לקдеш    -> no לקודש sino לקדש: «הבא לקדש עצמו מעט», el que
+--                   viene a santificarse, que es la frase de Jazal.
+--     Las cuatro suenan bien y las cuatro eran falsas. Por eso el paso de
+--     leer la frase no se saltea: el control del vocabulario dice que la
+--     palabra EXISTE, no que sea LA de esa frase.
+--
+--  RESULTADO: 80 palabras arregladas en 89 cartas. Las rotas pasaron de
+--  142 (157 apariciones) a 62 (65 apariciones). Respaldo con el texto
+--  entero de las 89: respaldo_alfabetos_2026_12_27.
+--
+--  EFECTO SECUNDARIO ESPERADO: esas 89 cartas cambiaron de texto, así que
+--  el md5 no coincide y se revectorizan solas. Una de ellas tenía
+--  traducción y saltó en traducciones_desactualizadas(): se revisó, el
+--  único cambio era el número de carta ו'תתקכג, y la traducción decía 6823
+--  cuando ese número es 6923 (el modelo se había comido la letra ק que el
+--  OCR había escrito como κ). Se corrigió y se le volvió a anotar el md5.
+--
+--  LAS 62 QUE QUEDAN no se tocan: son pedazos de palabras ídish, apellidos
+--  y palabras donde ni la frase alcanza para decidir. Están en
+--  alfabetos_2026_12_27 con buena en null.
+-- ===========================================================================
+
+-- Para ver cuántas quedan en cualquier momento:
+with p as (select unnest(regexp_split_to_array(texto, '[^\u05d0-\u05ea\u0370-\u03ff\u0400-\u04ff]+')) as w from cartas)
+select count(*) as palabras_rotas, sum(veces) as apariciones from (
+  select w, count(*) as veces from p
+  where w ~ '[\u05d0-\u05ea]' and w ~ '[\u0370-\u03ff\u0400-\u04ff]'
+  group by w) q;
