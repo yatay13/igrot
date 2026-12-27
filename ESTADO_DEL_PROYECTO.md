@@ -3679,3 +3679,71 @@ de carta rotos y casos donde ni la frase alcanza.
 | Palabras con letras de otros alfabetos | 15 |
 | Sin resumen · huérfanos · traducciones viejas | 0 · 0 · 0 |
 | Pendientes de vectorizar | ~6.480 |
+
+## 25. LAS ÚLTIMAS PALABRAS ROTAS: de 169 a 3 (27/12, tercera vuelta)
+
+Quedaban 15 palabras con letras griegas o cirílicas. Se leyeron las 15 **con
+150 a 330 caracteres de contexto** —no con 70 como antes— y así salieron 12.
+El contexto largo es lo que las resolvió; varias se contestan solas porque la
+frase repite la palabra buena unas líneas después.
+
+### Las que la frase resolvió sola
+
+| Rota | Buena | Lo que dice la frase |
+| --- | --- | --- |
+| `הΰיד` | **הי"ד** | «…שלמדו בהם הנרצחים הי"ד» — el honorífico que va después de nombrar a asesinados |
+| `שמיμιהם` | **שמימיהם** | «שמימיהם של אבותינו לא פסקה ישיבה מהם» — la frase de Iomá 28b |
+| `מבκριס` | **מבכרים** | «מבכרים את הרווחים של המפלגה על חשבון ההפסד» — prefieren las ganancias del partido |
+| `וכשלриמות` | **ובשלימות** | «חלקה נדפס בלקו"ש ח"ז… ובשלימות בחכ"ג» — la fórmula de las notas del editor |
+| `בוкових` | **בוויכוחים** | «אין לו להכנס בוויכוחים בזה», y tres palabras antes el texto dice «וכל שקו"ט» |
+| `שδתוה` | **שדוחה** | «מצוה שא"א לעשותה ע"י אחרים שדוחה ת"ת» — es la sugiá de Moed Katán, y dos renglones después la carta nombra «הלכות ת"ת לרבנו הזקן» |
+
+`מבכרים` y `שמימיהם` encima dan **exacto letra por letra** con el mapeo ya
+conocido (κ=כ, ρ=ר, ι=י, μ=מ, ς=ם).
+
+### Las otras seis
+
+`אפהπייניג`→**אפהענגיג** (14 en el corpus), `אנגסטרעнгנען`→**אנשטרענגען** (7),
+`בסעдна`→**בסעדנא** (1, en otra carta), `וכαכלל`→**וכאכלל** (1),
+`מδמסביר`→**מדמסביר** (un solo carácter ajeno, δ=ד, que es el mapeo que ya se
+usó en 24 palabras de esta misma tanda), y un caso distinto:
+
+`עמмах` no era una palabra mal leída sino **la misma palabra leída dos veces**:
+el texto decía «נמצא עמмах עמהם לדבר עמהם». Se borró la copia rota y quedó
+«שעדיין נמצא עמהם לדבר עמהם מהקל אל הכבד», que es lo que el renglón dice.
+
+### LAS 3 QUE NO SE TOCAN, y por qué
+
+- `אויבעργעווייטק` — «ווען דאס ניט גוטע שיינט צו האבען די אויבעργעווייטק… מוז
+  דאס גוטע נעמען די אויבערהאנט». El **sentido** está claro (tener la ventaja) y
+  la lectura más probable es `אויבערגעוויכט`, que coincide en 11 de 13 letras.
+  Pero ni `אויבערגעוויכט` ni `געוויכט` ni `אויבערגעוואלט` aparecen **ni una vez**
+  en todo el corpus, así que la grafía no se puede confirmar. Saber qué quiere
+  decir no alcanza para escribir una palabra: una grafía inventada es un error
+  igual que la rota.
+- `חпка` — es un **número de carta** dentro de una nota del editor («לעיל ח"ט
+  ב'חпка»). El tomo 9 va de la 2623 a la 2964, así que el numeral tiene que
+  empezar con ת y no con ח; o sea que hay más de una letra mal. Se buscó la
+  carta a la que remite (מו"ה יוסף גולדשטיין, סינסינטי) en el tomo 9 para sacar
+  el número de ahí: no aparece.
+- `וסκριפ` — «מוסג"פ העתק מכ' הכללי… וסκριפ בתור דרג"ש». No hay lectura que
+  cierre.
+
+### Dónde quedó
+
+| | |
+| --- | --- |
+| Palabras con letras de otros alfabetos | 169 → **3** |
+| Apariciones | 212 → 3 |
+| Cartas · sin resumen · huérfanos · traducciones viejas | 13.488 · 0 · 0 · 0 |
+| Con número de carta (tomos impresos) | 7.629 |
+| Pendientes de vectorizar | ~6.480 |
+
+Respaldos de las tres tandas: `respaldo_alfabetos_2026_12_27`, `…_27b` y
+`…_27c`. La lista numerada con la corrección de cada una, en
+`alfabetos_2026_12_27`.
+
+**Anotado y no tocado:** en la carta de `שדוחה`, el OCR escribe `ת"י` donde el
+libro dice `ת"ת` (תלמוד תורה) — dos veces. No se corrigió porque `ת"י` es
+también una abreviatura legítima (תרגום יונתן) y un cambio global rompería
+otras cartas.
