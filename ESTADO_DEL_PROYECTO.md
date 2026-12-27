@@ -3405,3 +3405,151 @@ para hacerlo está en `sql/alfabetos_y_control.sql`.
 | Con caracteres de control | 0 |
 | Traducciones desactualizadas | 0 |
 | Pendientes de vectorizar | ~7.750 |
+
+## 23. LAS FECHAS, QUE ERAN EL AGUJERO MÁS GRANDE QUE QUEDABA (27/12)
+
+Hasta acá los arreglos fueron del texto. Esta vuelta fue de las FECHAS, que
+es peor: una carta con una palabra mal se encuentra igual; una carta con la
+fecha mal **no aparece cuando la buscás por fecha y aparece donde no va**.
+
+### 23.1 El control que hace posible todo esto
+
+Los tomos están ordenados cronológicamente. Entonces la fecha de una carta
+tiene que caer **entre la de la carta anterior y la de la siguiente**. Es una
+prueba independiente del texto: una fecha inventada no la pasa.
+
+Ese control es el que permitió escribir sin adivinar, en los dos arreglos de
+abajo. Vale para cualquier arreglo de fechas futuro, y quedó escrito como
+consulta en `sql/fechas_de_rosh_jodesh_y_anios.sql`.
+
+### 23.2 אדר"ח leído como el mes de Adar: 39 cartas
+
+En el encabezado, `אדר"ח` es `א' דראש חודש` — «el primer día de Rosh Jódesh
+de *tal mes*». **El mes viene después.** El analizador agarró las tres
+primeras letras (א-ד-ר) y las tomó por el mes de Adar, tirando el mes real.
+
+La carta `22) כב::00013` dice `אדר"ח מ"ח` (Rosh Jódesh de Marjeshván) y
+figuraba en Adar: cuatro meses más tarde. Cuatro del tomo 17 —que es el de
+**verano**— figuraban en febrero.
+
+Se leyeron los 67 encabezados que tienen `אדר"ח` y mes de Adar guardado:
+
+| | |
+| --- | --- |
+| El mes de verdad era otro (מ"ח, אייר) | 14 |
+| Dice אד"ש (Adar II) y estaba como Adar I | 7 |
+| Dice אד"ר (Adar I): se desambiguó la etiqueta | 11 |
+| Sólo les faltaba el día (ahora tienen fecha) | 7 |
+| Estaban bien (es el cuerpo, no el encabezado) | 28 |
+
+**La confirmación:** de las 38 en tomos impresos, 37 quedan después de su
+carta anterior y 35 antes de la siguiente; las que no, fallan por uno a tres
+días. `6) ו::00002` a `00006` son las primeras cartas del tomo de **verano**
+de תשי"ב y ahora dan 1 de Iyar. `16) טז::00034` cae el 26/10/1957 entre dos
+del 24/10/1957, cuando decía febrero de 1958.
+
+Lo que **no** se tocó: `א' דר"ח` es en rigor el día 30 del mes anterior. El
+corpus entero lo guarda como día 1 del mes nombrado, así que se siguió esa
+convención para no dejar 14 outliers. La diferencia es de un día.
+
+### 23.3 Años que caen fuera del tomo: 118 cartas
+
+175 cartas tenían un `anio_hebreo` **imposible**: fuera del rango del propio
+tomo. Una carta del tomo de תשי"ד fechada en 1944.
+
+La causa es la gershayim de siempre: el OCR escribe תשי"ד como `תשייד`, el
+analizador lee `תש"ד` y **se pierden exactamente diez años**. Por eso el
+salto más común es de 10 (73 casos) y el siguiente de 9 (`תשט"ז`→`תש"ז`, 8).
+El resto es la misma familia con otras letras: כ leída ב (`תשבייא` por
+תשכ"א), ל leída י (`תשל"ז` por תשי"ז), y el año tomado del pie de
+publicación en vez del encabezado.
+
+**El método.** No se adivina el año leyendo el encabezado roto: eso ya se
+probó dos veces y da 88%, que no alcanza. Se prueban **todos** los años del
+rango del tomo, se calcula la fecha con `heb_a_gregoriana`, y se acepta sólo
+si **uno solo** cae entre las dos vecinas sanas.
+
+De las 175, **118 tienen un único año posible** — 118 de 118, ninguna
+ambigua. Las 57 restantes no se tocan; 34 no tienen día ni mes, así que no
+hay fecha que probar.
+
+**Se leyeron 50 a mano antes de escribir** (las 37 cuyo salto no es de 9 ni
+10, más 13 al azar): 50 de 50 correctas. Varias se confirman solas porque el
+encabezado dice el año bueno con todas las letras y el guardado venía del
+pie de página.
+
+El más lindo: `'א-תשל''ב::00073` decía 5701 porque el año está escrito como
+**cronograma** —«שנת כ"י תש"א את ראש בני ישראל», el versículo de Ki Tisá— y
+el analizador leyó תש"א. Es תשל"א (5731), que es justo el tomo.
+
+Después: cero de las 118 sigue fuera de rango, y el año máximo de los tomos
+impresos bajó de 1981 a **1979**, que es lo que cubre el tomo 32.
+
+### 23.4 Las letras de otros alfabetos: 80 palabras más
+
+Lo que se entendió ahora y cambia todo: **no es sustitución de letra por
+letra**. El OCR, cuando no puede leer un pedazo, lo escribe **transliterado
+fonéticamente** en griego o cirílico:
+
+```
+הקдеш   = ha-ko-DESH   ->  הקודש
+בруклин = BRUKLIN      ->  ברוקלין
+ומתхила = u-mat-JI-LA  ->  ומתחילה
+הפсах   = ha-PE-SAJ    ->  הפסח
+```
+
+Por eso el método del comodín fallaba (los pedazos no miden lo mismo) y por
+eso ahora sí se pueden leer: hay que **pronunciarlas**, no mapearlas.
+
+Las 142 palabras rotas se pusieron **numeradas** en una tabla, y las
+correcciones se escribieron contra el número: así nunca hay que volver a
+tipear la palabra rota, que es donde se cuela un error invisible.
+
+**El control que encontró errores de verdad** fue leer la palabra *en su
+frase*. De 24 miradas en contexto, 4 estaban mal:
+
+| Propuesta que sonaba bien | Lo que dice la frase |
+| --- | --- |
+| התקפה (el ataque) | **התקווה**: «שאז התקווה חזקה» |
+| נעמעץ | **נעמען**: «שעמען זיך נעמען צדקה» |
+| עצמות | **עצמם**: «להשיגם בכח עצמם» |
+| לקודש | **לקדש**: «הבא לקדש עצמו מעט» |
+
+Las cuatro sonaban bien y las cuatro eran falsas. El vocabulario dice que la
+palabra **existe**, no que sea **la de esa frase**.
+
+Resultado: 80 palabras en 89 cartas; las rotas pasaron de 142 (157
+apariciones) a **62 (65 apariciones)**.
+
+Una de esas 89 tenía traducción, y saltó en `traducciones_desactualizadas()`.
+El único cambio del hebreo era el número de carta `ו'תתקכג`, y la traducción
+decía **6823** cuando ese número es **6923**: el modelo se había comido la
+letra ק, que el OCR había escrito como `κ`. Corregido, y md5 vuelto a anotar.
+
+### 23.5 Lo que se revisó y NO hacía falta tocar
+
+- **Las 161 cartas de menos de 200 caracteres.** No están rotas: 72 son
+  extractos de la colección de cartas sueltas, 12 son las notas de editores
+  del tomo 12 (ya marcadas como tales en su resumen), y el resto son cartas
+  cortas de verdad, con su ב"ה, su fecha, su destinatario y el «. . .» con
+  que Igrot Kodesh imprime un extracto.
+- **Las 6 de más de 20.000 caracteres.** Son los מכתבים כלליים (las cartas
+  generales de Rosh Hashaná y similares), que de verdad son largas. Dos
+  abarcan 26 y 30 páginas y traen varios ב"ה adentro, así que probablemente
+  tengan material pegado — pero partirlas con una regla automática está muy
+  por debajo del 95% que la casa exige, y una partición mal hecha destruye
+  una carta. Quedan anotadas, no tocadas.
+
+### 23.6 Dónde quedó el corpus
+
+| | |
+| --- | --- |
+| Cartas | 13.488 |
+| Con fecha gregoriana | 11.880 (88%) |
+| Años imposibles (fuera del rango del tomo) | 57, de los cuales 34 no tienen día ni mes |
+| Palabras con letras de otros alfabetos | 62 (65 apariciones) |
+| Sin resumen · huérfanos · traducciones viejas | 0 · 0 · 0 |
+| Pendientes de vectorizar | ~6.470 |
+
+**Lo único que necesita a Ariel sigue siendo el mismo:** igrot.vercel.app/tareas
+→ pegar la `CLAVE_DE_TAREAS` → Empezar → dejar la pestaña abierta.
