@@ -3553,3 +3553,129 @@ letra ק, que el OCR había escrito como `κ`. Corregido, y md5 vuelto a anotar.
 
 **Lo único que necesita a Ariel sigue siendo el mismo:** igrot.vercel.app/tareas
 → pegar la `CLAVE_DE_TAREAS` → Empezar → dejar la pestaña abierta.
+
+## 24. LOS NÚMEROS DE CARTA, Y LAS ÚLTIMAS PALABRAS ROTAS (27/12, segunda vuelta)
+
+### 24.1 Los números de carta: 1.598 recuperados de la propia serie
+
+Igrot Kodesh numera las cartas **de corrido en toda la colección**, no por
+tomo: el tomo 1 va de la 1 a la 168, el 2 de la 169 a la 405, el 26 termina
+en la 9.981. Esa numeración es la que permite recuperar lo que el OCR perdió.
+
+**La premisa, medida antes de tocar nada.** Dentro de cada tomo el número
+crece siempre con el orden de la carta: **5.999 pares consecutivos, 0 que no
+crecen, 0 repetidos**.
+
+Con eso un hueco queda **forzado por aritmética**: si entre la carta número A
+y la número B hay k cartas sin número, y `B − A − 1 = k`, esas k cartas son
+A+1 … B−1. No hay otra posibilidad; no se adivina nada.
+
+Censo de los 1.840 huecos (4.579 cartas sin número):
+
+| | huecos | cartas |
+| --- | --- | --- |
+| **Exactos** (B−A−1 = k) → se llenan | 1.067 | **1.782** |
+| Sobran números (faltan cartas en el corpus) | 382 | 1.279 |
+| Imposibles (más cartas que números) | 363 | 1.197 |
+| Al principio de un tomo | 13 | 250 |
+| Al final | 15 | 71 |
+
+**La confirmación independiente.** En el libro el número va impreso arriba de
+cada carta, y a veces el OCR lo agarró aunque el extractor no lo guardara. Se
+escribió `numero_hebreo(n)`, que arma el numeral (`ב'קנב` = 2152, `ה'נח` =
+5058), y se validó **contra los 6.539 números que ya estaban guardados:
+reproduce 6.448, el 98,6%** (los 91 restantes son ruido del dato guardado: la
+palabra «על» tomada por 100, un iud de más por el apóstrofo —`ד'קע` escrito
+`דיקע`—).
+
+Aplicada a los 1.782 deducidos:
+
+- **228 cartas arrancan con el numeral deducido, exacto**
+- 11 arrancan con el del vecino
+- 2 con uno al azar (n−10), que es el nivel de ruido
+
+228 contra 2 de ruido no es casualidad. Y los 11 «contradictorios» se explican
+solos: en uno el hueco es de **una** carta entre 7.349 y 7.351 —o sea que
+forzosamente es 7.350— y el texto arranca con 7.349, que es el número de la
+carta **anterior**, impreso al pie por la maquetación del libro. Igual, por
+las dudas, esos 11 huecos enteros quedaron sin llenar.
+
+### 24.2 El error que apareció después, y por qué se deshizo parte
+
+Al controlar contra la **serie global** apareció algo que el control de dentro
+del tomo no puede ver: en los tomos 5, 17 y 18 hay tiras enteras de cartas con
+números **imposibles**, menores que el máximo del tomo anterior. El tomo 5
+arranca con 35, 36, 37… cuando el tomo 4 ya llega a 1215.
+
+La causa es el **millar perdido**: el libro escribe `א'קמב` (1142) y el
+extractor guardó `קמב` (142), tirando el `א'`. Son 306 cartas.
+
+Como esas tiras son coherentes entre sí, el método de los huecos las usó de
+ancla y dedujo números igual de bajos para **162 cartas**. Esas 162 **se
+deshicieron** (número de nuevo en blanco) y las 306 originales quedaron
+marcadas con la bandera `millar_perdido_sospechoso`. No se arreglaron porque
+el millar exacto no se puede determinar: ninguna trae el numeral completo en
+el texto.
+
+Lo mismo pasa en los tomos 27 al 32, que están en los 10.000 y guardaron sólo
+el resto. **El tomo 27 sí se arregló**, porque 14 de sus 20 números traen el
+prefijo `י'` escrito (`י'א`, `י'ב`, `י'ג`) y los otros 6 están intercalados
+entre ellos (`י'ג`, `יד`, `י'ה`): a `יד` sólo le falta el prefijo. Se les sumó
+10.000: el tomo pasó a ir de 10.001 a 10.042, que engancha con el 26 (termina
+en 9.981). Los tomos 28 al 32 no tienen ni un prefijo escrito, así que no se
+tocan.
+
+| | |
+| --- | --- |
+| Con número (tomos impresos) | 6.031 → **7.629** |
+| Sin número | 4.579 → 2.981 |
+| Marcadas `numero_deducido_por_la_serie` | 1.598 |
+| Marcadas `millar_perdido_sospechoso` | 306 |
+| Crece siempre y sin repetidos | 0 violaciones |
+
+### 24.3 Regalo aparte: un detector nuevo de cartas partidas
+
+Los 363 huecos **imposibles** —donde hay más cartas que números disponibles—
+no se pueden llenar, pero dicen algo: ahí **sobran registros**. O una carta
+quedó partida en dos, o hay material del editor sin número en el medio.
+
+Sacando los tomos 27 al 32 (millar perdido, no cuentan), sobran unos **390
+registros**, y se concentran justo donde el otro método —el de las cartas que
+no abren con ב"ה— ya había marcado problemas: tomos 14 (53), 19 (36), 5 (33),
+13 (33), 15 (29), 16 (29), 18 (23). **Dos métodos independientes señalando los
+mismos tomos.**
+
+### 24.4 Las palabras con letras de otros alfabetos: de 142 a 15
+
+Con el método fonético ya entendido (sección 23.4), se leyeron las 62 que
+quedaban **en su frase** y se arreglaron 46 más:
+
+```
+כגזрן     -> כגרזן      «כגרזן ביד החוצב בו» (como hacha en mano del leñador)
+נוϊד      -> נזיד       «נזיד עדשים של לאומיות» (plato de lentejas)
+דשתνייר   -> דשתייר     «דשתייר עשירי בדיר» (lo que quedó en el corral)
+המиמר     -> המאמר      «וקיצור המאמר»
+המקква    -> המקווה     «שצריכה המקווה להעשות»
+השωועים   -> השומעים    «שיבינו השומעים גם בשכל אנושי»
+שבאλבוס   -> שבאלבום    «שבאלבום זה יראו התפתחות הכפר»
+שיבсроניי -> שיבשרוני   «ותקותי שיבשרוני טוב»
+פייγγελשטאק -> פייגעלשטאק   (apellido)
+```
+
+Más `שכאו"א`, `שבכאו"א`, `והשי"ת`, `זי"ע`, `רמ"ב`, `לאוי"ט` — abreviaturas
+donde el alfabeto ajeno se había comido una letra. Y `בруклin`, que tenía
+cirílico **y** latín en la misma palabra, quedó `ברוקלין`.
+
+**Quedan 15** (una aparición cada una): pedazos de ídish, un par de numerales
+de carta rotos y casos donde ni la frase alcanza.
+
+### 24.5 Dónde quedó el corpus
+
+| | |
+| --- | --- |
+| Cartas | 13.488 |
+| Con número de carta (tomos impresos) | 7.629 de 10.610 |
+| Con fecha gregoriana | 11.880 |
+| Palabras con letras de otros alfabetos | 15 |
+| Sin resumen · huérfanos · traducciones viejas | 0 · 0 · 0 |
+| Pendientes de vectorizar | ~6.480 |
