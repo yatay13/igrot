@@ -3747,3 +3747,190 @@ Respaldos de las tres tandas: `respaldo_alfabetos_2026_12_27`, `…_27b` y
 libro dice `ת"ת` (תלמוד תורה) — dos veces. No se corrigió porque `ת"י` es
 también una abreviatura legítima (תרגום יונתן) y un cambio global rompería
 otras cartas.
+
+---
+
+## 26. EL BLINDAJE DE LA TRADUCCIÓN, Y LA AUDITORÍA DEL SITIO (31/12)
+
+Ariel pidió: «mejorá la página en todos los aspectos que puedas… y fijate
+hacerlo de alguna manera para que siempre la IA traduzca bien las cartas».
+Son dos trabajos distintos y salieron los dos.
+
+### 26.1. POR QUÉ LA IA SE EQUIVOCABA CON LAS FECHAS
+
+La raíz del problema no era que el modelo tradujera mal. Era que le
+estábamos pidiendo que **descifrara un dato que la base ya tiene**.
+
+Hasta hoy, a Gemini se le mandaba el texto hebreo pelado. El encabezado de
+una carta escaneada viene así:
+
+    ב"ה, כ"ז תשרי, תש"ז
+
+donde ese `תש"ז` es un `תשי"ז` al que el escáner le comió el iud. El modelo
+leía lo que estaba escrito —5707— y lo ponía en la traducción. Hacía bien su
+trabajo: el original decía eso. Pero la ficha de esa carta dice 5717, porque
+el 27/12 arreglamos justamente esos años mirando el tomo.
+
+O sea: la base ya sabía la fecha buena y no se la estábamos diciendo.
+
+**El arreglo** (`app/lib/servicios.js`): ahora, antes del texto y antes de
+las reglas, el pedido lleva los datos ciertos:
+
+    LA FECHA DE ESTA CARTA YA ESTÁ VERIFICADA: 6 de Jeshvan de 5715 (1954-11-02).
+    Si el encabezado del original está roto por el OCR, usá ESTA fecha,
+    no la que te parezca leer.
+    NÚMERO DE CARTA: 2847.
+
+Para eso hizo falta una función nueva, `datosDeLaCarta`, que trae el texto
+**y** la fecha y el número (antes `textoDeLaCarta` traía sólo el texto). Los
+datos sólo van en el tramo 1, que es donde está el encabezado.
+
+### 26.2. EL CONTROL QUE REVISA LO QUE VOLVIÓ
+
+Decirle al modelo la fecha no alcanza: hay que comprobar que la usó. Eso lo
+hace `revisarTraduccion`, que mira los primeros 220 caracteres del tramo 1 y
+compara contra la ficha tres cosas: el mes, el año hebreo y el año
+gregoriano. Si no coinciden, **se le vuelve a pedir una sola vez**, con el
+reclamo adentro del pedido:
+
+    IMPORTANTE: la respuesta anterior puso el mes «Av» y la fecha verificada
+    dice «Jeshvan». Corregilo.
+
+Si la segunda tampoco coincide, se guarda igual —una traducción imperfecta es
+mejor que ninguna— pero vuelve con una lista de `avisos`, y entonces:
+
+- el servidor lo escribe en el registro (`console.warn`), y
+- **la página le avisa a la persona**, arriba del texto traducido, en un
+  recuadro: «Ojo con la fecha del encabezado… Para citarla, usá la fecha de
+  la ficha».
+
+Esto último es lo que más importa: el que lee ya no puede citar una fecha
+inventada sin enterarse.
+
+Tres detalles que costaron:
+
+- El reintento no se disparaba en las pruebas, porque el presupuesto de
+  tiempo del banco de pruebas es de 4 segundos y yo exigía 5 libres. Bajado a
+  3, y agregada la variable `mejor`, que guarda la primera respuesta por si
+  el reintento se queda sin tiempo: así nunca se pierde una traducción.
+- Adentro de `pedir` había un `const datos = await r.json()` que tapaba el
+  parámetro `datos`. Error en vivo: «Cannot access 'datos' before
+  initialization». Renombrado a `respuesta`.
+- Adar, Adar I y Adar II no se marcan entre sí, y el año gregoriano se
+  compara con un año de tolerancia, porque el hebreo cruza el 1° de enero.
+
+### 26.3. EL GLOSARIO DE ABREVIATURAS
+
+Aparte de la fecha, hay 29 abreviaturas que el modelo venía traduciendo mal
+de forma repetida, y las elegí mirando traducciones reales, no inventando una
+lista. Las peores:
+
+| abreviatura | lo que ponía | lo que es |
+|---|---|---|
+| `ס'` | «secesión» (11 veces) | ספר, libro |
+| `הוו"ח` | «taro de Jasidut» | el honorífico והוותיק וחסיד |
+| `המל"ח` | «MALAJ» | מחנה ישראל (una organización) |
+| `שו"ת` | «Respetam» | שאלות ותשובות, preguntas y respuestas |
+| `פ"נ` | «Penei Neshamá» | פדיון נפש |
+| `אדמו"ר` | «el Admón» | el Rebe |
+
+Van al final del pedido, como tabla, y sólo las que de verdad fallaron.
+
+### 26.4. LAS TRADUCCIONES QUE YA ESTABAN HECHAS
+
+Corrí el control nuevo en SQL contra las 26 traducciones de tramo 1 que hay
+guardadas. Marcó 6. Las leí una por una contra el hebreo:
+
+- **4 eran falsas alarmas mías.** Mi expresión buscaba el mes «av» sin
+  frontera al final, y enganchaba «**Av**ec», «**av**iso», «**av**rej». Una
+  quinta marcó «Jeshván» porque la palabra aparecía en el CUERPO de la carta
+  («su carta del 20 de Jeshván»), no en el encabezado.
+- **2 eran errores de verdad**, y los dos del mismo tipo: traducciones hechas
+  ANTES de que arregláramos los años, que quedaron con el año viejo. `::00041`
+  decía 5707 (ficha: 5717) y `::00263` decía 5701 (ficha: 5711). Corregidas.
+- **1 era un error de la BASE, no de la traducción**, y esto es lo mejor que
+  pasó hoy: ver 26.5.
+
+### 26.5. EL DÍA DE LA SEMANA LEÍDO COMO DÍA DEL MES
+
+La traducción de `::00020` decía «miércoles 16 de Iyar» y la ficha decía
+«4 de Iyar». Fui al hebreo:
+
+    ב"ה, די ט"ז אייר, התרייץ
+
+Eso es `יום ד' ט"ז אייר`: **miércoles** (cuarto día de la semana), 16 de
+Iyar. El `ד'` es el día de la SEMANA. El que leyó la fecha se quedó con el
+primer número que encontró y puso 4. La traducción estaba bien y la ficha
+estaba mal, 12 días corrida.
+
+Buscado el patrón en las 7.362 cartas —día ≤ 7 y un segundo numeral con
+comillas en el encabezado— salieron 11 candidatas. Leídas a mano: **6 estaban
+mal** y 5 eran correctas (`ז' בטבת` sí es «7 de Tevet»). Arregladas las 6, más
+una séptima (`יום ב' ב' לחדש תמוז`, que decía 3), con la fecha gregoriana
+recalculada y respaldo en `respaldo_dia_de_semana_2026_12_31`.
+
+La familia ancha —cualquier encabezado con la palabra `יום`— son 80 cartas.
+Leí 13 y sólo 2 estaban mal: **ahí el patrón no alcanza** para escribir sin
+mirar, así que quedan 78 sin revisar y la consulta para encontrarlas está
+anotada en `sql/arreglos_del_31_12.sql`. Regla de la casa: si no hay 95% de
+certeza, no se escribe.
+
+### 26.6. EL APÓSTROFO, OTRA VEZ, PERO EN LAS COLUMNAS QUE SE VEN
+
+El arreglo del 25/12 (שיי → שי') se había aplicado **sólo a `cartas.texto`**.
+Medido hoy, seguían rotos: **778 destinatarios**, 37 encabezados, 37
+fecha_hebrea_texto y 1 resumen. Son justamente los campos que la página
+muestra en la ficha, o sea lo primero que se ve.
+
+La prueba de que es el escáner y no una variante de escritura: los 778 están
+todos en tomos impresos y hay **0 en las cartas sueltas**, que vienen de
+texto digital; y 2.507 destinatarios ya traían la forma buena. Aplicado el
+mismo arreglo a las 4 columnas: 791 filas, 0 formas rotas restantes.
+
+También quedaban 12 destinatarios con letras árabes sueltas (el arreglo de
+árabe anterior, otra vez, había sido sólo sobre `texto`). Arreglados 10,
+reemplazando sólo el token afectado y eligiendo cada palabra por conteo en el
+corpus (`גזע תרשישים` 16 veces contra `גזר` 1). Los 2 que quedan no tienen
+arreglo: les falta texto, no una letra.
+
+### 26.7. LA AUDITORÍA DEL SITIO PUBLICADO
+
+Corrido con navegador de verdad (Playwright + axe-core) en escritorio y
+celular, claro y oscuro, y a 320 píxeles de ancho.
+
+**Lo que ya estaba bien** (y conviene no romper): consola limpia, cero fallos
+de red, sin barra horizontal ni a 320 px, cero desbordes, ningún botón más
+chico que el dedo, `lang="es"`, cero imágenes sin alt, cero botones sin
+nombre, cero campos sin etiqueta, el enlace «Saltar a los resultados», el
+respeto por `prefers-reduced-motion`, los estilos de impresión, j/k para
+moverse con el teclado, las etiquetas de redes completas, `/tareas` ya con
+noindex, `/api/*` con `no-store`, y cabeceras fuertes (CSP, HSTS a dos años,
+COOP/CORP). Peso total 487 KB.
+
+**Lo que estaba mal, y se arregló:**
+
+1. **El buscador no estaba dentro de ninguna región.** axe lo marcaba. Para
+   quien usa lector de pantalla, la caja de buscar —lo único que hay que usar
+   en esta página— no se podía encontrar saltando de región en región. Ahora
+   el formulario es `role="search"` con nombre.
+2. **La búsqueda no anunciaba nada.** Como la página no se recarga, el lector
+   no se enteraba de nada: ni «buscando», ni «463 cartas», ni «no se encontró
+   ninguna». Ahora hay un párrafo invisible con `role="status"` que dice los
+   cuatro estados. Está SIEMPRE dibujado, porque una región viva que aparece
+   junto con su contenido no se anuncia.
+3. **No había robots.txt.** El mapa del sitio existía y nadie lo anunciaba, y
+   `/tareas` y `/api` quedaban abiertos al rastreo. Nuevo `app/robots.js`.
+4. **La página de «no está» era la de fábrica**, en inglés y sin salida.
+   Nuevo `app/not-found.js`, en castellano y con enlace al buscador.
+
+### 26.8. EL BANCO DE PRUEBAS
+
+340 → **376 pruebas, todas en verde**. Dos archivos nuevos:
+
+- `pruebas/traduccion_contra_la_base.test.mjs` (22): que los datos ciertos
+  viajen en el pedido, que el control marque EL CASO REAL («18 de Iyar, 5718»
+  contra 6 de Jeshván de 5715), que la ruta reclame una sola vez, que una
+  carta sin fecha no reclame, y que el cableado siga puesto.
+- `pruebas/pagina_accesible.test.mjs` (14): las cuatro cosas de arriba. Son
+  pruebas de lectura del código, porque lo que hay que evitar es que alguien
+  saque un atributo «que no se ve» justamente porque no se ve.
