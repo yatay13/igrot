@@ -837,6 +837,104 @@ export async function textoDeLaCarta(cartaId) {
   return filas?.[0]?.texto ?? null;
 }
 
+/** El texto de la carta MÁS LOS DATOS QUE LA BASE YA TIENE CIERTOS.
+ *
+ *  Por qué existe. El peor error que apareció al revisar las traducciones
+ *  guardadas fue una FECHA INVENTADA: el hebreo decía `ו' מר-חשון ה'תשט"ו`
+ *  (6 de Jeshván de 5715), el OCR lo había dejado ilegible, y el modelo
+ *  «descifró» «18 de Iyar, 5718». No coincidía ni el día, ni el mes, ni el
+ *  año. En un buscador que existe para CITAR cartas, una fecha inventada es
+ *  peor que una que falta: nadie la verifica porque no parece rota.
+ *
+ *  Prohibirlo en el pedido ayuda, pero no es la raíz. La raíz es que al
+ *  modelo se le estaba pidiendo que adivinara un dato QUE LA BASE YA TIENE
+ *  BIEN, parseado del encabezado en la ingesta y verificado después contra la
+ *  posición de la carta en el tomo. Así que ahora se lo damos hecho: no tiene
+ *  nada que descifrar.
+ *
+ *  Lo mismo con el número de carta, que es la otra cosa que el modelo
+ *  estropeaba (ו'תתקכג = 6923 traducido «6823», comiéndose una letra).
+ */
+export async function datosDeLaCarta(cartaId) {
+  if (!cartaId) return null;
+  const filas = await tabla("cartas", {
+    select:
+      "texto,dia_hebreo,mes_hebreo,anio_hebreo,fecha_gregoriana,numero_carta,numero_carta_valor",
+    id: `eq.${cartaId}`,
+    limit: "1",
+  });
+  return filas?.[0] ?? null;
+}
+
+/** Cómo se dice cada mes hebreo en castellano.
+ *
+ *  Se usa para dos cosas: decirle al modelo qué mes es, y después comprobar
+ *  que lo haya respetado. Las variantes están porque las traducciones ya
+ *  hechas usan unas y otras, y todas son correctas.
+ */
+export const MESES_HEBREOS = {
+  תשרי: ["tishrei", "tishri"],
+  חשון: ["jeshvan", "cheshvan", "marjeshvan", "marcheshvan", "heshvan"],
+  מרחשון: ["jeshvan", "cheshvan", "marjeshvan", "marcheshvan", "heshvan"],
+  כסלו: ["kislev"],
+  טבת: ["tevet", "tebet"],
+  שבט: ["shevat", "shvat"],
+  אדר: ["adar"],
+  "אדר א": ["adar i", "adar alef", "adar primero", "adar rishon"],
+  "אדר ב": ["adar ii", "adar bet", "adar segundo", "adar sheni"],
+  ניסן: ["nisan", "nisán"],
+  אייר: ["iyar", "iyyar"],
+  סיון: ["sivan", "siván"],
+  תמוז: ["tamuz", "tammuz"],
+  אב: ["av", "menajem av", "menachem av"],
+  אלול: ["elul"],
+};
+
+/** Las abreviaturas que el modelo venía estropeando, con su significado.
+ *
+ *  No es un diccionario de hebreo: es la lista de las que PRODUJERON ERRORES
+ *  REALES en las traducciones guardadas, más los títulos honoríficos que
+ *  aparecen en casi todos los encabezados. Cada una está acá porque alguna
+ *  vez salió mal, no por completitud:
+ *
+ *    הוו"ח  salió «taro de Jasidut»      שו"ת   salió «Respetam»
+ *    המל"ח  salió «MALAJ»                פ"נ    salió «Penei Neshamá»
+ *    ס'     salió «secesión» (11 veces)  אדמו"ר salió «el Admón» (4 veces)
+ *    צ"ע    salió «évidente», que es lo contrario de lo que quiere decir
+ *    ציון   salió «tisión»               גרעין  salió «grillo»
+ */
+const GLOSARIO = [
+  ['ב"ה', "con la ayuda de Dios (encabezado de toda carta)"],
+  ['כ"ק אדמו"ר', "el Rebe"],
+  ['אדמו"ר', "Admur, el Rebe (nunca «Admón»)"],
+  ['כ"ק מו"ח אדמו"ר', "mi suegro el Rebe anterior (el Rebe Raiatz)"],
+  ['שליט"א', "que viva muchos años buenos"],
+  ['זי"ע', "que su mérito nos proteja"],
+  ['נ"ע', "de bendita memoria"],
+  ['הי"ד', "que Dios vengue su sangre (se dice de un asesinado)"],
+  ["שי'", "que viva (va detrás de un nombre; no es un nombre)"],
+  ['הוו"ח', "el honorable y estimado"],
+  ['אי"א', "hombre temeroso de Dios"],
+  ['נו"נ', "honorable y elevado"],
+  ['עוסק בצ"צ', "se ocupa de las necesidades de la comunidad"],
+  ['מו"ה / מוהר"ר', "nuestro maestro el rabino"],
+  ['הרה"ח', "el rabino jasid"],
+  ['הרה"ג', "el rabino gaón"],
+  ['אנ"ש', "nuestra gente (los jasidim)"],
+  ['פ"נ', "pidión nefesh"],
+  ["ציון", "el Ohel, la tumba del Rebe anterior"],
+  ['חת"ת', "Jumash, Tehilim y Tania"],
+  ["סימן / ס'", "siman, el número de párrafo de una obra (nunca «secesión»)"],
+  ['וש"נ', "y ver las referencias indicadas allí"],
+  ['עיי"ש', "ver allí"],
+  ['שו"ת', "responsa (preguntas y respuestas halájicas)"],
+  ['המל"ח', "Merkos L'Inyonei Chinuch"],
+  ['צ"ע', "requiere estudio, queda sin resolver (NO «es evidente»)"],
+  ['אי"ה', "si Dios quiere"],
+  ['בל"נ', "sin hacer voto"],
+  ['ת"ח', "muchas gracias, o bien «erudito», según el contexto"],
+];
+
 /** La traducción de un tramo, si ya la habíamos hecho alguna vez. */
 export async function traduccionGuardada(cartaId, idioma, parte, total) {
   if (!cartaId) return null;
@@ -872,7 +970,42 @@ function proporcionHebrea(texto) {
   return hebreas / letras.length;
 }
 
-function armarPrompt(texto, nombreIdioma, parte, total, insistir) {
+/** El bloque de «esto ya lo sabemos, no lo adivines» que va en el pedido.
+ *
+ *  Sólo se arma para el PRIMER tramo, que es donde está el encabezado. En el
+ *  medio de una carta no hay fecha que respetar y meter el dato ahí sería
+ *  invitar al modelo a repetirlo donde no va.
+ */
+export function datosParaElPedido(datos, parte = 1) {
+  if (!datos || parte !== 1) return [];
+  const lineas = [];
+  const crudo = datos.mes_hebreo && MESES_HEBREOS[datos.mes_hebreo]?.[0];
+  const mes = crudo ? crudo.replace(/(^|\s)(\p{L})/gu, (_, a, b) => a + b.toUpperCase()) : null;
+  if (datos.anio_hebreo && mes && datos.dia_hebreo) {
+    const año = 5000 + ((datos.anio_hebreo - 5000) % 1000);
+    lineas.push(
+      `LA FECHA DE ESTA CARTA YA ESTÁ VERIFICADA: ${datos.dia_hebreo} de ` +
+        `${mes} de ${año}` +
+        (datos.fecha_gregoriana ? ` (${datos.fecha_gregoriana})` : "") +
+        `. Si el encabezado del original está roto por el OCR, usá ESTA ` +
+        `fecha. No deduzcas otra ni "corrijas" ésta.`
+    );
+  } else if (datos.anio_hebreo) {
+    lineas.push(
+      `EL AÑO DE ESTA CARTA YA ESTÁ VERIFICADO: ${datos.anio_hebreo}. No ` +
+        `deduzcas otro.`
+    );
+  }
+  if (datos.numero_carta && datos.numero_carta_valor) {
+    lineas.push(
+      `El número de carta es ${datos.numero_carta} = ${datos.numero_carta_valor}. ` +
+        `Si aparece en el texto, escribilo así, completo.`
+    );
+  }
+  return lineas;
+}
+
+function armarPrompt(texto, nombreIdioma, parte, total, insistir, datos, reclamo) {
   // El pedido arranca y termina con la orden de traducir. La aclaración de que
   // es un tramo va subordinada, porque cuando iba adelante y en imperativo
   // ("no completes, no resumas") el modelo a veces elegía lo más seguro:
@@ -916,13 +1049,94 @@ function armarPrompt(texto, nombreIdioma, parte, total, insistir) {
       ? `IMPORTANTE: la respuesta anterior devolvió el hebreo sin traducir. ` +
         `La respuesta tiene que estar escrita en ${nombreIdioma}.`
       : null,
+    reclamo
+      ? `IMPORTANTE: la respuesta anterior ${reclamo} Corregilo y devolvé la ` +
+        `traducción entera de nuevo.`
+      : null,
   ].filter(Boolean);
+
+  // Los datos ciertos van ANTES de las reglas y bien marcados: son lo único
+  // del pedido que el modelo no tiene que deducir de nada.
+  const ciertos = datosParaElPedido(datos, parte);
 
   return (
     `Traducí al ${nombreIdioma} el siguiente texto${ubicacion}.\n\n` +
+    (ciertos.length ? ciertos.map((c) => `- ${c}`).join("\n") + `\n\n` : "") +
     reglas.map((r) => `- ${r}`).join("\n") +
+    `\n\nAbreviaturas que aparecen seguido y suelen traducirse mal:\n` +
+    GLOSARIO.map(([a, q]) => `  ${a} = ${q}`).join("\n") +
     `\n\n---\n\n${texto}`
   );
+}
+
+/** Revisa una traducción recién hecha CONTRA LOS DATOS DE LA BASE.
+ *
+ *  Es la red de seguridad del bloque de datos ciertos. El pedido le dice al
+ *  modelo cuál es la fecha; esto comprueba que la haya respetado. Devuelve la
+ *  lista de problemas encontrados, vacía si está todo bien.
+ *
+ *  Mira SÓLO el encabezado (los primeros 220 caracteres del primer tramo).
+ *  Es a propósito: adentro del cuerpo la carta puede nombrar cualquier otro
+ *  mes o año con toda legitimidad («el año pasado, en Elul…»), y marcarlo
+ *  sería un falso positivo. El error que esto persigue vive en el encabezado.
+ */
+export function revisarTraduccion(traduccion, datos, parte = 1) {
+  const avisos = [];
+  if (!traduccion || !datos || parte !== 1) return avisos;
+
+  const encabezado = String(traduccion).slice(0, 220).toLowerCase();
+
+  // 1. El mes. Si el encabezado nombra un mes hebreo y no es el de la base,
+  //    el modelo lo inventó.
+  const esperados = MESES_HEBREOS[datos.mes_hebreo] || null;
+  if (esperados) {
+    const nombrados = [];
+    for (const [heb, formas] of Object.entries(MESES_HEBREOS)) {
+      for (const forma of formas) {
+        // \b no sirve con acentos; se mira que no esté pegado a otra letra.
+        const re = new RegExp(`(^|[^\\p{L}])${forma}([^\\p{L}]|$)`, "iu");
+        if (re.test(encabezado)) {
+          nombrados.push(heb);
+          break;
+        }
+      }
+    }
+    // Adar, Adar I y Adar II comparten la palabra «adar»: si lo que nombró
+    // entra dentro de lo esperado, está bien.
+    const bien = nombrados.some((m) =>
+      (MESES_HEBREOS[m] || []).some((f) => esperados.some((e) => e.startsWith(f) || f.startsWith(e)))
+    );
+    if (nombrados.length && !bien) {
+      avisos.push(
+        `el encabezado dice el mes ${nombrados.join("/")} y la base dice ${datos.mes_hebreo}`
+      );
+    }
+  }
+
+  // 2. El año hebreo. Los años del corpus van de 5680 a 5742; un número de
+  //    cuatro cifras que empiece con 56/57 en el encabezado es un año.
+  if (datos.anio_hebreo) {
+    const años = [...encabezado.matchAll(/\b(5[67]\d\d)\b/g)].map((m) => Number(m[1]));
+    if (años.length && !años.includes(datos.anio_hebreo)) {
+      avisos.push(
+        `el encabezado dice el año ${años.join("/")} y la base dice ${datos.anio_hebreo}`
+      );
+    }
+  }
+
+  // 3. El año gregoriano, cuando la traducción lo pone.
+  if (datos.fecha_gregoriana) {
+    const real = Number(String(datos.fecha_gregoriana).slice(0, 4));
+    const años = [...encabezado.matchAll(/\b(19\d\d)\b/g)].map((m) => Number(m[1]));
+    // Un año de diferencia no es error: el año hebreo cruza el gregoriano.
+    if (años.length && !años.some((a) => Math.abs(a - real) <= 1)) {
+      avisos.push(
+        `el encabezado dice ${años.join("/")} y la carta es de ${real}`
+      );
+    }
+  }
+
+  return avisos;
 }
 
 // Cuánto puede tardar todo el pedido, y cuánto una sola llamada a Gemini.
@@ -1006,7 +1220,15 @@ export async function generarJson(prompt, apiKey, ms = 20000) {
   throw new Error(`no pude generar: ${ultimo}`);
 }
 
-export async function traducir(texto, idioma, apiKey, parte = 1, total = 1, visitante = null) {
+export async function traducir(
+  texto,
+  idioma,
+  apiKey,
+  parte = 1,
+  total = 1,
+  visitante = null,
+  datos = null
+) {
   // Igual que arriba, antes de gastar. Acá el corte sí se le muestra a la
   // persona: no hay manera de traducir «a medias».
   if (!(await consumirCuotaDelVisitante("traducir", visitante))) {
@@ -1030,7 +1252,7 @@ export async function traducir(texto, idioma, apiKey, parte = 1, total = 1, visi
   // de eco no corresponde.
   const esperaHebreo = idioma === "he" || idioma === "yi";
 
-  async function pedir(modelo, insistir) {
+  async function pedir(modelo, insistir, reclamo) {
     const margen = Math.min(POR_LLAMADA_MS, restante());
     if (margen <= 1000) return { error: "sin tiempo" };
     try {
@@ -1039,15 +1261,31 @@ export async function traducir(texto, idioma, apiKey, parte = 1, total = 1, visi
         headers: cabeceraDeGemini(apiKey),
         body: JSON.stringify({
           contents: [
-            { parts: [{ text: armarPrompt(texto, nombreIdioma, parte, total, insistir) }] },
+            {
+              parts: [
+                {
+                  text: armarPrompt(
+                    texto,
+                    nombreIdioma,
+                    parte,
+                    total,
+                    insistir,
+                    datos,
+                    reclamo
+                  ),
+                },
+              ],
+            },
           ],
           generationConfig: { temperature: 0.3, maxOutputTokens: 8192 },
         }),
         signal: señalConTiempo(margen),
       });
       if (!r.ok) return { error: `HTTP ${r.status}`, estado: r.status };
-      const datos = await r.json();
-      const candidato = datos?.candidates?.[0];
+      // OJO con el nombre: `datos` es el parámetro con lo que la base sabe de
+      // la carta. Lo que contesta Gemini se llama `respuesta`.
+      const respuesta = await r.json();
+      const candidato = respuesta?.candidates?.[0];
       const salida = (candidato?.content?.parts || [])
         .map((p) => p.text || "")
         .join("")
@@ -1079,6 +1317,14 @@ export async function traducir(texto, idioma, apiKey, parte = 1, total = 1, visi
   //                       tampoco ayuda: se corta acá.
   const PASAJERO = new Set([500, 502, 503, 504]);
   const SIN_REMEDIO = new Set([400, 401, 403]);
+  // La mejor traducción que conseguimos hasta ahora. Existe por una razón
+  // concreta: cuando una traducción contradice a la base se le pide al modelo
+  // que la rehaga, y ese segundo intento puede quedarse sin tiempo. Si pasara
+  // eso sin guardar la primera, el pedido terminaría en error y la persona se
+  // quedaría sin nada, cuando teníamos algo imperfecto pero servible. Así que
+  // la guardamos antes de reclamar y, si el reclamo no llega a buen puerto,
+  // se devuelve ésta con su aviso.
+  let mejor = null;
   const ESPERA_MS = 1500;
 
   // qué dijo cada modelo, para el aviso. Sin repetir el mismo renglón tres
@@ -1095,7 +1341,9 @@ export async function traducir(texto, idioma, apiKey, parte = 1, total = 1, visi
     // no tiene nada que ver.
     let reintentos = 0; // por sobrecarga
     let ecos = 0; // por devolver el hebreo
+    let correcciones = 0; // por contradecir los datos de la base
     let insistir = false;
+    let reclamo = null;
 
     while (true) {
       if (restante() <= 1000) {
@@ -1105,7 +1353,7 @@ export async function traducir(texto, idioma, apiKey, parte = 1, total = 1, visi
         );
       }
 
-      const { salida, truncada, error, estado } = await pedir(modelo, insistir);
+      const { salida, truncada, error, estado } = await pedir(modelo, insistir, reclamo);
 
       if (error) {
         anotar(`${modelo}: ${error}`);
@@ -1136,8 +1384,28 @@ export async function traducir(texto, idioma, apiKey, parte = 1, total = 1, visi
         }
         break;
       }
-      return { traduccion: salida, truncada, modelo };
+
+      // EL CONTROL CONTRA LA BASE. Si el encabezado que escribió contradice
+      // la fecha o el año que la base ya tiene verificados, se le dice
+      // exactamente qué está mal y se le pide de nuevo UNA vez. Si a la
+      // segunda sigue igual, se devuelve lo que hay pero con el aviso: la
+      // ruta lo anota en los registros y la página puede mostrarlo. Lo que no
+      // se hace es tragárselo en silencio, que es como esto llegó a la base.
+      const avisos = revisarTraduccion(salida, datos, parte);
+      if (avisos.length && correcciones === 0 && restante() > 3000) {
+        correcciones++;
+        insistir = false;
+        reclamo = `${avisos.join("; ")}.`;
+        anotar(`${modelo}: ${avisos[0]}`);
+        mejor ||= { traduccion: salida, truncada, modelo, avisos };
+        continue;
+      }
+
+      return { traduccion: salida, truncada, modelo, avisos };
     }
   }
+  // Si lo único que teníamos era una traducción con avisos, es mejor que
+  // nada: sale con el aviso puesto.
+  if (mejor) return mejor;
   throw new Error(`no pude traducir (${diario.join(" · ") || "sin modelos de texto"})`);
 }
