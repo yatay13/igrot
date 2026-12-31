@@ -476,3 +476,98 @@ describe("el portero de las páginas", () => {
     assert.match(medio.slice(i, i + 300), /NextResponse\.next\(\)/);
   });
 });
+
+// ---------------------------------------------------------------------------
+//  ENTRAR CON GOOGLE
+//
+//  POR QUÉ ESTE CAMINO NECESITA SUS PROPIAS PRUEBAS
+//
+//  Un botón de «entrar con Google» parece inofensivo y tiene dos maneras
+//  clásicas de salir mal, las dos silenciosas:
+//
+//    1. EL TRAMPOLÍN. Si la dirección «a dónde volver después de entrar» se
+//       acepta tal como viene, cualquiera arma un enlace a ESTE sitio que,
+//       después de que la persona entra, la manda a otro lado. El enlace
+//       parece nuestro, la pantalla de Google es la de Google, y la persona
+//       termina en una copia. Es como se arma la mitad de los engaños por
+//       correo.
+//    2. CREERLE AL PASE. El pase vuelve por el navegador, o sea que pasa por
+//       las manos de cualquiera. Si se guardara sin preguntarle a Supabase de
+//       quién es, mandar un pase inventado alcanzaría para entrar.
+// ---------------------------------------------------------------------------
+
+describe("entrar con Google", () => {
+  const ruta = leer("app", "api", "entrada", "google", "route.js");
+  const vuelta = leer("app", "entrar", "volviendo", "page.js");
+  const sesion = leer("app", "api", "entrada", "sesion", "route.js");
+
+  test("manda a Supabase con el proveedor google", () => {
+    assert.match(ruta, /\/auth\/v1\/authorize/);
+    assert.match(ruta, /"provider", "google"/);
+  });
+
+  test("la vuelta se arma con el host del propio pedido, no con una variable", () => {
+    // Así anda igual en el sitio de verdad y en una vista previa de Vercel.
+    assert.match(ruta, /new URL\("\/entrar\/volviendo", aca\.origin\)/);
+  });
+
+  test("NO es un trampolín: sólo acepta volver a un camino de este sitio", () => {
+    assert.match(ruta, /\/\^\\\/\(\?!\\\/\)\//);
+    assert.match(vuelta, /\/\^\\\/\(\?!\\\/\)\//);
+  });
+
+  test("sin SUPABASE_URL no manda a ningún lado raro", () => {
+    assert.match(ruta, /falla=sin_base/);
+  });
+
+  test("el pase vuelve por el fragmento, que no viaja al servidor", () => {
+    assert.match(vuelta, /window\.location\.hash/);
+    assert.match(vuelta, /access_token/);
+  });
+
+  test("y el fragmento se borra de la barra antes de cualquier otra cosa", () => {
+    // Si no, el pase queda escrito en la dirección, en el historial y en
+    // cualquier captura de pantalla.
+    const iBorra = vuelta.indexOf("history.replaceState");
+    const iManda = vuelta.indexOf('fetch("/api/entrada/sesion"');
+    assert.ok(iBorra > 0 && iManda > 0 && iBorra < iManda);
+  });
+
+  test("el error de Google se muestra, no se traga", () => {
+    assert.match(vuelta, /error_description/);
+  });
+
+  test("AL PASE NO SE LE CREE: se le pregunta a Supabase de quién es", () => {
+    assert.match(sesion, /dueñoDelPase\(pase\)/);
+    // Se busca la LLAMADA, no la línea de importación de arriba.
+    const i = sesion.indexOf("dueñoDelPase(pase)");
+    const j = sesion.indexOf("galletitasDeLaSesion({");
+    assert.ok(i > 0, "ya no se verifica de quién es el pase");
+    assert.ok(j > 0, "no se encontró dónde se arma la galletita");
+    assert.ok(i < j, "se guardó la galletita antes de verificar");
+  });
+
+  test("un pase que no sirve devuelve 401 y no guarda nada", () => {
+    assert.match(sesion, /esa sesión no sirve/);
+    const i = sesion.indexOf("esa sesión no sirve");
+    assert.match(sesion.slice(i, i + 120), /status: 401/);
+  });
+
+  test("el pase que llega tiene tope de largo", () => {
+    assert.match(sesion, /textoLimpio\(cuerpo\.pase, \d+\)/);
+  });
+
+  test("el botón está en la pantalla de entrada y es un enlace", () => {
+    const pagina = leer("app", "entrar", "page.js");
+    assert.match(pagina, /className="con-google" href=\{`\/api\/entrada\/google/);
+    assert.match(leer("app", "globals.css"), /\.con-google\s*\{/);
+  });
+
+  test("el portero deja pasar las dos direcciones nuevas", () => {
+    // Están debajo de /api/entrada y de /entrar, que ya estaban abiertas.
+    const medio = leer("middleware.js");
+    assert.match(medio, /"\/api\/entrada"/);
+    assert.match(medio, /"\/entrar"/);
+    assert.match(medio, /camino\.startsWith\(`\$\{a\}\/`\)/);
+  });
+});
