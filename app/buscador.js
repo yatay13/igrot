@@ -138,7 +138,36 @@ function mensajeAmable(crudo) {
  *  "Unexpected token 'A', "An error o"... is not valid JSON", que no le
  *  explica nada a nadie. Acá se lee como texto y se traduce a algo legible.
  */
+/** Si el servidor cerró la puerta, hay que ir a abrirla, no mostrar un error.
+ *
+ *  Pasa en dos casos que no son fallas: la sesión venció mientras la persona
+ *  tenía la pestaña abierta (401), o la suscripción dejó de estar al día
+ *  (402). Mostrar «error 401» ahí es decirle a alguien que puede arreglar su
+ *  problema en diez segundos que algo se rompió.
+ *
+ *  Va en `leerJson`, que es por donde pasan TODAS las respuestas de la API,
+ *  para que ninguna ruta nueva se olvide de contemplarlo.
+ */
+function siCerraronLaPuerta(r) {
+  if (r.status !== 401 && r.status !== 402) return false;
+  if (typeof window === "undefined") return false;
+  const volver = `${window.location.pathname}${window.location.search}`;
+  const a = new URL("/entrar", window.location.origin);
+  if (volver && volver !== "/") a.searchParams.set("volver_a", volver);
+  // `replace` y no `assign`: la página que no se pudo ver no tiene que
+  // quedar en el historial, porque el botón «atrás» volvería a ella y
+  // rebotaría de nuevo a la entrada.
+  window.location.replace(a.toString());
+  return true;
+}
+
 async function leerJson(r) {
+  if (siCerraronLaPuerta(r)) {
+    // La página ya se está yendo. Esta promesa que no se cumple nunca evita
+    // que, en el rato que tarda la mudanza, se dibuje un error que la
+    // persona alcanza a ver de refilón.
+    await new Promise(() => {});
+  }
   const cuerpo = await r.text();
   try {
     return JSON.parse(cuerpo);

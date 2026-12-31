@@ -20,15 +20,36 @@
 //  Next.js convierte este archivo en /robots.txt al compilar.
 // =============================================================================
 
-export const dynamic = "force-static";
+//  CON EL SITIO CERRADO, EL robots.txt CAMBIA ENTERO.
+//
+//  Si hay que pagar para entrar, no queda nada que un buscador pueda ver:
+//  todo lo que no sea la pantalla de entrada contesta una redirección. Un
+//  robots.txt que dijera «rastreá todo» mandaría a Google a recorrer miles
+//  de direcciones que le van a contestar siempre lo mismo, y el sitio
+//  quedaría listado con la pantalla de entrada como única cara.
+//
+//  Es parte del precio de cerrar el sitio, y conviene que esté escrito acá:
+//  un sitio cerrado desaparece de Google. Si alguna vez se vuelve a abrir,
+//  con sacar la variable `EXIGIR_SUSCRIPCION` esto vuelve solo a lo de antes.
+
+export const dynamic = "force-dynamic";
 
 export default function robots() {
+  const cerrado = String(process.env.EXIGIR_SUSCRIPCION || "").trim().toLowerCase() === "si";
+
+  if (cerrado) {
+    return {
+      rules: [{ userAgent: "*", disallow: "/" }],
+      host: "https://igrot.vercel.app",
+    };
+  }
+
   return {
     rules: [
       {
         userAgent: "*",
         allow: "/",
-        disallow: ["/api/", "/tareas"],
+        disallow: ["/api/", "/tareas", "/entrar"],
       },
     ],
     sitemap: "https://igrot.vercel.app/sitemap.xml",

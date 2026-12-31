@@ -1245,6 +1245,84 @@ button:disabled {
   transform: none;
 }
 
+/* --- LA PANTALLA DE ENTRADA ---------------------------------------------- */
+/* Angosta a propósito. Es una pantalla donde hay UNA cosa que hacer, y una
+   caja angosta en el medio lo dice sin escribirlo. */
+.entrada-caja {
+  max-width: 30rem;
+  margin: 0 auto;
+  padding: 0 4px 80px;
+}
+.entrada-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 28px 24px;
+  background: var(--panel);
+  border: 1px solid var(--borde-fuerte);
+  border-radius: 14px;
+  box-shadow: var(--sombra);
+}
+.entrada-form h2 {
+  margin: 0;
+  font-size: 1.3rem;
+}
+.entrada-form label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--suave);
+}
+.entrada-form input {
+  padding: 12px 14px;
+  font-size: 1rem;
+  color: var(--texto);
+  background: var(--panel-2);
+  border: 1px solid var(--borde-fuerte);
+  border-radius: 10px;
+}
+/* El código se lee de a un dígito: separado y en monoespaciada se controla de
+   un vistazo que no falte ninguno. */
+.entrada-form input#codigo {
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 1.5rem;
+  letter-spacing: 0.4em;
+  text-align: center;
+}
+.entrada-form button {
+  margin-top: 4px;
+}
+.entrada-secundario {
+  padding: 10px;
+  font-size: 0.9rem;
+  color: var(--suave);
+  background: none;
+  border: none;
+  cursor: pointer;
+  text-decoration: underline;
+}
+.entrada-secundario:hover {
+  color: var(--texto);
+}
+.entrada-nota {
+  margin: 0;
+  color: var(--suave);
+  line-height: 1.55;
+}
+.entrada-error,
+.entrada-aviso {
+  margin: 16px 0 0;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border-left: 3px solid var(--alerta);
+  background: var(--panel-2);
+  line-height: 1.5;
+}
+.entrada-aviso {
+  border-left-color: var(--tinta);
+}
+
 /* --- VOLVER AL INICIO ---------------------------------------------------- */
 /* Dos caminos para lo mismo, a propósito. El título es el que la gente
    intenta sola, sin que nadie se lo diga; el botón «Inicio» es para quien no
