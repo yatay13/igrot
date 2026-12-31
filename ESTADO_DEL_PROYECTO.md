@@ -4086,3 +4086,70 @@ enseñarles a contestar `/auth/v1/*`— y no un simulacro de la puerta.
 un objeto `{señal, listo}`. Escrito mal, TODA llamada a Supabase Auth tiraba
 una excepción y la puerta contestaba 503 siempre. Lo encontraron los tests al
 primer intento, que es exactamente para lo que están.
+
+---
+
+## 28. LAS 79 QUE HABÍAN QUEDADO SIN LEER (31/12, tercera vuelta)
+
+En la sección 26 quedó anotado que el patrón del «día de la semana leído como
+día del mes» tenía una familia ancha de 79 cartas que **no se podía escribir a
+ciegas**: de 13 leídas al voleo, sólo 2 estaban mal. La regla de la casa dice
+que entonces hay que leerlas a mano. Se leyeron **las 79**.
+
+**21 tocadas, 58 que estaban bien.** Y las 58 lo estaban por motivos que
+conviene conocer, porque son exactamente los que hacen fallar a un detector:
+
+- `יום ו' לחדש אלול` **no** es «viernes»: es «el día 6 del mes de Elul». La
+  misma letra es día de la semana o día del mes según la frase que la rodea.
+- `יום ג' ב' שבט` sí trae los dos: martes, 2 de Shevat. El bueno es el segundo.
+- `א' דר"ח אדר` es día 1 por la convención de la casa (sección 23).
+- Y en varias, la palabra `יום` aparece en el **cuerpo** de la carta —«su carta
+  del martes»— y no en el encabezado.
+
+**Lo que se corrigió:**
+
+| | |
+|---|---|
+| 10 cartas | el día estaba escrito y era otro (`יום ב' ט"ז לחדש תמוז` → 16, no 2) |
+| 2 cartas | el mes también estaba mal |
+| 10 cartas | el encabezado **no trae ningún día del mes**: sólo el día de la semana y la parashá |
+
+**La confirmación más linda, por un camino independiente.** Cuatro de las diez
+se fechan por festividad: «2º día de Janucá», «2º día de Shavuot» (tres veces),
+«2º día de Rosh Hashaná». Al recalcular la fecha gregoriana con el día leído,
+las cuatro caen **exactamente** sobre esa festividad: Janucá el 14/12/1971,
+Shavuot el 17/5/1975, el 20/5/1972 y el 3/6/1968, Rosh Hashaná el 16/9/1966. Si
+una lectura hubiera estado mal, la fecha habría caído en cualquier otro lado.
+
+Lo mismo con el mes: una carta decía `אור ליום א' דר"ח אדר הסמוך לניסן, ה'תשכ"ה`
+y la base tenía el mes en **Nisán**. «El Adar pegado a Nisán» es la fórmula que
+se usa para desambiguar en año bisiesto, y 5725 es bisiesto (verificado con
+`heb_bisiesto`): es **Adar II**. La fecha pasó del 3/4/1965 al 5/3/1965, que es
+Rosh Jodesh de Adar II — Purim de ese año cayó catorce días después, el 18/3.
+
+**A las 10 sin día se les puso el día en blanco, y con él la fecha.** El mes y
+el año se conservan. Es la misma decisión del 25/12 con las 1.411 cartas sin
+año: **no se le inventa un día a una carta.** Una fecha equivocada que se
+muestra como exacta es peor que una que falta, porque la falta se ve y el error
+no: alguien la cita, y queda citada mal para siempre.
+
+**7 quedaron sin tocar** y está escrito por qué: tres tienen el numeral roto por
+el OCR (`יום א' + שבט`), dos no tienen encabezado, y dos traen un día que no
+coincide con nada del encabezado y habría que rastrear de dónde salió.
+
+### Hallazgo de paso: 17 cartas con fecha y sin día, y están bien
+
+Controlando apareció algo que a primera vista parece imposible: 17 cartas con
+`fecha_gregoriana` y `dia_hebreo` en blanco. Se leyeron las 17 y **todas** dicen
+`ערב ראש השנה`. El ingestor calculó bien la fecha —la víspera de Rosh Hashaná— y
+dejó el día vacío porque el encabezado no trae ningún numeral.
+
+**No hay que «arreglarlas».** El mes guardado es Tishrei, porque así se nombra
+el año que empieza, pero la víspera de Rosh Hashaná es el **29 de Elul del año
+anterior**. Poner `dia_hebreo = 29` con el mes en Tishrei haría que el conversor
+devuelva una fecha un mes más tarde y rompería las 17 fechas, que hoy están
+bien. Queda anotado para que a nadie se le ocurra completarlas.
+
+Respaldos en `respaldo_yom_2026_12_31` (las 21 como estaban) y la lista
+numerada de las 79 en `revisar_yom_2026_12_31`. El procedimiento y el deshacer,
+en `sql/dia_de_semana_segunda_vuelta.sql`.
