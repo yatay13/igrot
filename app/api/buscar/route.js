@@ -1,4 +1,5 @@
 import { vectorDeConsulta, rpc } from "../../lib/servicios.js";
+import { laPuerta } from "../../lib/puerta.js";
 import {
   TOPE_CONSULTA,
   TOPE_LIMITE,
@@ -28,6 +29,12 @@ export async function POST(pedido) {
   // pedido lo disparó la página de otro sitio, no se atiende. Ver
   // `vieneDeOtroSitio` en guardias.js.
   if (vieneDeOtroSitio(pedido)) return noEsDeAca();
+
+  // LA PUERTA. Esconder el buscador con javascript no cierra nada:
+  // cualquiera abre la consola y le pega directo acá. Va antes de tocar la
+  // base y antes de gastarle una llamada a Gemini a nadie.
+  const cerrada = await laPuerta(pedido);
+  if (cerrada) return cerrada;
 
   try {
     const cuerpo = objeto(await cuerpoJson(pedido));
