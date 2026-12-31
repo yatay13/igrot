@@ -141,3 +141,66 @@ describe("el reparo sobre una traducción que no coincide con la ficha", () => {
     assert.ok(iTexto > iAviso, "el aviso quedó después de la traducción");
   });
 });
+
+// =============================================================================
+//  EL SALTO DEL TECLADO TIENE QUE LLEGAR A ALGÚN LADO (31/12)
+//
+//  El enlace «Saltar al contenido» vive en el LAYOUT RAÍZ, así que sale en
+//  todas las páginas. Hasta hoy apuntaba a `#resultados`, un ancla que existe
+//  sólo en la página del buscador: en /privacidad, /terminos, /entrar,
+//  /tareas y en la de «no está», el primer tabulador ofrecía un salto que no
+//  llevaba a ningún lado.
+//
+//  No se ve leyendo el código —cada archivo está bien por separado— y no lo
+//  encuentra ningún test de los de antes. Lo encontró axe-core corriendo
+//  contra el sitio en vivo.
+//
+//  La regla, y lo que vigila esto: el layout apunta a `#principal`, y CADA
+//  página pone ese id en su <main>. Si alguien agrega una página nueva y se
+//  olvida, este archivo lo caza.
+// =============================================================================
+describe("el salto del teclado llega a algún lado en todas las páginas", () => {
+  const layout = leer("app", "layout.js");
+
+  test("el layout apunta a #principal", () => {
+    assert.match(layout, /href="#principal"/);
+    assert.ok(
+      !layout.includes('href="#resultados"'),
+      "sigue apuntando a #resultados, que no existe fuera del buscador"
+    );
+  });
+
+  for (const [donde, ...ruta] of [
+    ["el buscador", "app", "buscador.js"],
+    ["la de «no está»", "app", "not-found.js"],
+    ["la de entrar", "app", "entrar", "page.js"],
+    ["la de privacidad", "app", "privacidad", "page.js"],
+    ["la de condiciones", "app", "terminos", "page.js"],
+    ["la de tareas", "app", "tareas", "page.js"],
+  ]) {
+    test(`${donde} tiene <main id="principal">`, () => {
+      assert.match(leer(...ruta), /<main[^>]*id="principal"/);
+    });
+  }
+});
+
+// =============================================================================
+//  EL NOMBRE DE UN CONTROL TIENE QUE CONTENER LO QUE SE VE (WCAG 2.5.3)
+//
+//  El título del sitio es un enlace al inicio, y llevaba
+//  aria-label="Volver al inicio". Se ve «אגרות קודש / Buscador de las cartas
+//  del Rebe de Lubavitch» y el nombre accesible decía otra cosa: quien maneja
+//  la computadora por voz y dice «hacé clic en Igrot Kodesh» no encontraba
+//  nada. axe-core lo marca como «serious».
+// =============================================================================
+describe("el título que es enlace no se renombra", () => {
+  test("el enlace al inicio no lleva aria-label", () => {
+    const i = pagina.indexOf('className="al-inicio"');
+    assert.ok(i > 0, "no se encontró el enlace del título");
+    const trozo = pagina.slice(i, i + 160);
+    assert.ok(
+      !trozo.includes("aria-label"),
+      `el nombre accesible tapa al texto visible: ${trozo}`
+    );
+  });
+});
