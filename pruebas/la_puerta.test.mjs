@@ -42,6 +42,7 @@ let cerrar;
 let laPuerta, estaAlDia, hayQuePagar, olvidarLasSesiones;
 let armarGalletita, galletita, galletitasDeLaSesion, galletitasVacias;
 let laFirmaEsBuena, armarLaPlantilla, partirLaFirma, comoQuedo;
+let leerSuscripcion, leerPagoAutorizado, hastaCuando;
 
 before(async () => {
   cerrar = await levantar();
@@ -57,6 +58,7 @@ before(async () => {
     galletitasVacias,
   } = cuentas);
   ({ laFirmaEsBuena, armarLaPlantilla, partirLaFirma, comoQuedo } = subs);
+  ({ leerSuscripcion, leerPagoAutorizado, hastaCuando } = subs);
 });
 
 after(async () => {
@@ -396,6 +398,114 @@ describe("cómo se traduce el estado de Mercado Pago", () => {
     for (const e of ["pending", "paused", "cancelled", "inventado", "", null, undefined]) {
       assert.equal(comoQuedo(e), "no_al_dia", `«${e}» no tendría que abrir`);
     }
+  });
+});
+
+// ---------------------------------------------------------------------------
+//  «NO EXISTE» Y «NO PUDE PREGUNTAR» NO SON LO MISMO
+//
+//  Este bloque cuida el arreglo del 31/12. Antes, las dos lecturas a Mercado
+//  Pago devolvían `null` tanto cuando Mercado Pago contestaba «esa
+//  suscripción no existe» como cuando no se lo podía ni preguntar (red
+//  caída, corte por tiempo, un 500 de ellos). Y el aviso trataba ese `null`
+//  como «listo, nada que hacer» y contestaba 200, que para Mercado Pago
+//  significa «recibido, no lo repitas».
+//
+//  O sea: si Mercado Pago tosía JUSTO cuando llegaba el aviso que dice «esta
+//  persona acaba de pagar», ese aviso se perdía para siempre. La persona
+//  pagaba y no entraba nunca, y del lado de acá no quedaba ni rastro.
+// ---------------------------------------------------------------------------
+
+describe("leer en Mercado Pago: cuándo se cierra y cuándo se pide que insistan", () => {
+  const fetchDeVerdad = globalThis.fetch;
+  const claveDeVerdad = process.env.MP_ACCESS_TOKEN;
+
+  const contestar = (estado, cuerpo) => {
+    globalThis.fetch = async () => ({
+      ok: estado >= 200 && estado < 300,
+      status: estado,
+      text: async () => JSON.stringify(cuerpo ?? {}),
+    });
+  };
+
+  before(() => {
+    process.env.MP_ACCESS_TOKEN = "clave-de-mentira-para-la-prueba";
+  });
+  after(() => {
+    globalThis.fetch = fetchDeVerdad;
+    if (claveDeVerdad === undefined) delete process.env.MP_ACCESS_TOKEN;
+    else process.env.MP_ACCESS_TOKEN = claveDeVerdad;
+  });
+
+  test("si contesta bien, devuelve lo que contestó", async () => {
+    contestar(200, { id: "abc", status: "authorized" });
+    const s = await leerSuscripcion("abc");
+    assert.equal(s.status, "authorized");
+  });
+
+  test("un 404 es una respuesta de verdad: devuelve null y NO se tira error", async () => {
+    // Mercado Pago contestó. Dijo que no existe. No hay nada que reintentar.
+    contestar(404, { message: "not found" });
+    assert.equal(await leerSuscripcion("no-existe"), null);
+    assert.equal(await leerPagoAutorizado("no-existe"), null);
+  });
+
+  test("un 500 de ellos NO devuelve null: tira error para que insistan", async () => {
+    contestar(500, { message: "internal" });
+    await assert.rejects(() => leerSuscripcion("abc"), /no se pudo leer/);
+    await assert.rejects(() => leerPagoAutorizado("abc"), /no se pudo leer/);
+  });
+
+  test("si no se les puede ni preguntar, tampoco devuelve null", async () => {
+    // Red caída o corte por tiempo: `mercadoPago` devuelve estado 0.
+    globalThis.fetch = async () => {
+      throw new Error("se cortó la red");
+    };
+    await assert.rejects(() => leerSuscripcion("abc"), /no se pudo leer/);
+  });
+
+  test("el aviso contesta 500 cuando no se pudo leer, para que lo repitan", () => {
+    // El `catch` del aviso ya contestaba 500 cuando fallaba la base. Lo que
+    // se arregló es que ahora una falla al LEER también llegue hasta ahí, en
+    // vez de morir en un 200 silencioso.
+    const aviso = leer("app", "api", "suscripcion", "aviso", "route.js");
+    const i = aviso.indexOf("catch (e)");
+    assert.ok(i > 0, "el aviso ya no tiene un catch al final");
+    assert.match(aviso.slice(i, i + 400), /status: 500/);
+    // Y que el 200 que queda sea sólo para el caso de «no existe».
+    assert.match(aviso, /esa suscripción no existe en Mercado Pago/);
+    assert.doesNotMatch(aviso, /nota: "no se pudo leer la suscripción"/);
+  });
+});
+
+// ---------------------------------------------------------------------------
+//  UNA SUSCRIPCIÓN AL DÍA SIEMPRE TIENE QUE VENCER
+//
+//  `estaAlDia` dice: estado `al_dia` y sin `vence_el` → entra. Así que una
+//  fila `al_dia` sin fecha es acceso de por vida que no se revisa nunca.
+// ---------------------------------------------------------------------------
+
+describe("hasta cuándo vale un al día", () => {
+  test("si Mercado Pago dijo hasta cuándo, se respeta tal cual", () => {
+    assert.equal(hastaCuando("al_dia", "2027-03-01T00:00:00Z"), "2027-03-01T00:00:00Z");
+  });
+
+  test("al día SIN fecha no queda sin fecha: se le pone una", () => {
+    const hasta = hastaCuando("al_dia", null);
+    assert.ok(hasta, "quedó al día y sin vencimiento, o sea abierto para siempre");
+    const dias = (Date.parse(hasta) - Date.now()) / 86400000;
+    assert.ok(dias > 30 && dias < 60, `el margen quedó raro: ${dias} días`);
+  });
+
+  test("el que no está al día no necesita fecha", () => {
+    // No hace falta: `estaAlDia` corta antes, en el estado.
+    assert.equal(hastaCuando("no_al_dia", null), null);
+  });
+
+  test("la puerta sigue dejando entrar a quien tiene fecha por delante", () => {
+    // Que el arreglo no haya roto lo de siempre: con fecha futura se entra.
+    const puerta = leer("app", "lib", "puerta.js");
+    assert.match(puerta, /hasta > Date\.now\(\)/);
   });
 });
 
