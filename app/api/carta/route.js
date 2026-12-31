@@ -1,5 +1,6 @@
 import { tabla } from "../../lib/servicios.js";
 import { idDeCarta, mensajeParaAfuera } from "../../lib/guardias.js";
+import { laPuerta } from "../../lib/puerta.js";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -54,6 +55,11 @@ async function vecinasDe(fila) {
 // una carta pedimos el resto: fecha hebrea tal como está impresa, lugar,
 // páginas, encabezado.
 export async function GET(pedido) {
+  // Esta ruta es la que devuelve el texto hebreo entero de una carta: si
+  // quedara abierta, el muro no serviría para nada.
+  const cerrada = await laPuerta(pedido);
+  if (cerrada) return cerrada;
+
   try {
     // `idDeCarta` hace tres cosas de una: exige que sea texto, lo recorta al
     // tope y revisa que tenga la forma de un id del corpus. Antes sólo se
