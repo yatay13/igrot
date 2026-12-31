@@ -165,7 +165,7 @@ export default function Entrar() {
         <p className="titulo-lat">Buscador de las cartas del Rebe de Lubavitch</p>
       </header>
 
-      <main className="entrada-caja">
+      <main id="principal" className="entrada-caja">
         {/* La región viva: quien usa lector de pantalla tiene que enterarse
             de que el código salió, o de que el código estaba mal, sin que la
             página se recargue. */}
