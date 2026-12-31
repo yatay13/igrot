@@ -4527,3 +4527,115 @@ verifica con `grep -c "next/font/google" app/layout.js`, que tiene que dar 1.)
 `app/privacidad/page.js`, `app/terminos/page.js`, `app/tareas/page.js` y
 `pruebas/pagina_accesible.test.mjs` (dos describes nuevos: que las seis páginas
 tengan el ancla del salto, y que el título no se renombre).
+
+---
+
+## 37. Dos agujeros en el cobro, encontrados antes de que cobre un peso (31/12)
+
+El código de Mercado Pago está escrito, probado contra servidores de mentira y
+a punto de manejar plata de verdad. Nunca se ejecutó contra la API real. Ese es
+exactamente el momento de leerlo línea por línea, porque después los errores no
+se descubren leyendo: se descubren cuando alguien escribe enojado.
+
+Aparecieron dos, y son simétricos: uno deja afuera a quien pagó, el otro deja
+adentro a quien no.
+
+### Agujero 1: el aviso que se perdía para siempre
+
+Las dos lecturas a Mercado Pago (`leerSuscripcion` y `leerPagoAutorizado`)
+terminaban así:
+
+```js
+return r.bien ? r.cuerpo : null;
+```
+
+Un solo `null` para dos situaciones **completamente distintas**:
+
+- Mercado Pago contestó y dijo «esa suscripción no existe» (404).
+- No se le pudo ni preguntar: se cayó la red, se cortó por tiempo, contestaron
+  500.
+
+Y del otro lado, el aviso hacía:
+
+```js
+const s = await leerSuscripcion(suscripcionId);
+if (!s) return recibido({ nota: "no se pudo leer la suscripción" });
+```
+
+`recibido` contesta **200**. Y 200, para Mercado Pago, significa «recibido, no
+hace falta que lo repitas».
+
+Entonces: si Mercado Pago tosía —o nuestra propia lectura se cortaba por
+tiempo— **justo** cuando llegaba el aviso que dice «esta persona acaba de
+pagar», ese aviso se cerraba con un 200 y no volvía nunca más. La persona
+pagaba, la tabla nunca se enteraba, y no entraba. Del lado de acá no quedaba
+ni un error: el aviso se había procesado «bien».
+
+Lo peor es que el archivo ya tenía la regla correcta escrita cinco líneas más
+abajo, para la base de datos:
+
+> *Un error nuestro SÍ merece el reintento: si la base estaba caída, queremos
+> que vuelvan a avisar en quince minutos.*
+
+Una falla al LEER es exactamente el mismo tipo de problema —transitorio, se
+arregla solo reintentando—, pero no llegaba hasta ahí.
+
+**El arreglo** separa los dos casos en una función, `loQueContesto`:
+
+- 404 → `null`. Mercado Pago contestó. No hay nada que reintentar, 200 y chau.
+- cualquier otra falla → se tira un error, que cae en el `catch` que ya estaba,
+  contesta 500, y Mercado Pago vuelve a avisar en quince minutos.
+
+Dicho de una vez: **se contesta «recibido» sólo cuando de verdad se entendió el
+aviso. Ante la duda, que lo repitan.**
+
+### Agujero 2: el «al día» sin vencimiento, que no vencía nunca
+
+La puerta, en `estaAlDia`, dice:
+
+```js
+if (s.estado !== "al_dia") return false;
+if (!s.vence_el) return true;        // ← acá
+```
+
+O sea que una fila `al_dia` **sin fecha** es acceso de por vida, que no se
+vuelve a revisar jamás. Y el aviso guardaba:
+
+```js
+venceEl: s.next_payment_date || null
+```
+
+Normalmente Mercado Pago manda `next_payment_date` y no pasa nada. Pero si
+alguna vez no lo manda —un estado nuevo, una suscripción rara, un campo que
+cambia de nombre—, esa persona quedaba adentro para siempre sin pagar un peso
+más. Y la única manera de corregir la fila era que llegara otro aviso… que es
+justamente lo que el agujero 1 podía estar perdiendo. Los dos defectos se
+potenciaban.
+
+**El arreglo** (`hastaCuando`): cuando el estado es «al día» y no sabemos hasta
+cuándo vale, se le pone **40 días**. Si la suscripción está viva de verdad, el
+cobro del mes que viene trae su propio aviso y la fecha se corre sola antes de
+llegar. Y si no está viva, el acceso se apaga solo en cuarenta días en vez de
+durar para siempre.
+
+Es la regla de la casa de siempre, aplicada al tiempo: ante la duda no se abre,
+y menos se deja abierto.
+
+### Las pruebas, y la prueba de las pruebas
+
+Nueve pruebas nuevas en `pruebas/la_puerta.test.mjs` (banco en **505**). Para
+probar las lecturas se reemplaza `globalThis.fetch` y se le hace contestar 200,
+404, 500 y una caída de red, y se verifica que sólo el 404 devuelva `null`.
+
+Y después se hizo lo que hay que hacer siempre con una prueba nueva: **se
+deshicieron los dos arreglos a propósito** y se corrió el banco. Fallaron los
+dos bloques nuevos, 503 de 505. Una prueba que nunca se vio fallar no es una
+prueba, es una decoración.
+
+### Nota sobre la subida
+
+Dos de los tres archivos no entraron en el primer intento (la trampa conocida
+de apretar «Commit changes» mientras GitHub todavía está subiendo). Se detectó
+comparando archivo por archivo contra `origin/main`. Durante unos minutos
+`main` tuvo las pruebas nuevas con el código viejo, que es la combinación que
+pone todo en rojo — y está bien que lo haya puesto.
