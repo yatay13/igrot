@@ -4381,3 +4381,67 @@ resúmenes sin vector y 2.082 resúmenes cambiados. Unas tres horas.
 cuando queda en segundo plano, y la vectorización se frena sin avisar. Pasó
 hoy a las 552 cartas. No se pierde nada —sigue desde donde iba— pero hay que
 dejar la pestaña a la vista o volver a apretar «Empezar» cada tanto.
+
+---
+
+## 34. LOS 116 DESTINATARIOS LARGUÍSIMOS: NO ERAN UN DEFECTO (31/12)
+
+Estaba anotado desde hace días como pendiente: «116 destinatarios de más de
+90 caracteres (cadenas de honoríficos)». Se leyeron.
+
+**No hay nada que arreglar en los datos.** Son largos porque la carta
+realmente va dirigida a mucha gente:
+
+| | |
+|---|---|
+| 25 | listas de varios destinatarios, con dos o más comas |
+| 20 | colectivos: «a todos los participantes del farbrenguen de Iud-Tes Kislev…» |
+| 30 | cadenas de títulos honoríficos delante del nombre |
+
+Ejemplos reales: una carta a **siete alumnos de la ieshivá de Pittsburgh,
+nombrados uno por uno**; otra a «todos los participantes y participantas del
+farbrenguen de Iud-Tes Kislev… en Kfar Jabad»; y una de 198 caracteres que
+termina en `מוהר"ר מאיר שליט"א אביחצירא רב ראשי דק"ק ארפוד`.
+
+### Por qué recortarlos habría sido un error
+
+En una cadena de honoríficos **el nombre va al final**. Cortar el campo por
+los primeros 90 caracteres habría dejado los títulos y **se habría comido a
+la persona**. Y en las listas habría borrado destinatarios enteros.
+
+Es exactamente la clase de «limpieza» que la regla del 95% existe para
+frenar: el detector encontró 116 casos reales, pero lo que encontró no era un
+error.
+
+### Lo que sí era un problema, y se arregló
+
+Ese campo va **adentro del `<h2>`** de cada tarjeta de resultado. Un título de
+198 caracteres ocupa seis renglones y tapa las tarjetas de al lado.
+
+Se corta **en la pantalla, con CSS** (`-webkit-line-clamp: 3`), no en los
+datos. El texto completo sigue en la página: los lectores de pantalla lo leen
+entero, el buscador del navegador lo encuentra, y copiar y pegar lo trae todo.
+
+El porqué quedó escrito al lado del CSS y lo cuidan 3 pruebas, para que a
+nadie se le ocurra «arreglarlo» en la base.
+
+---
+
+## 35. ESTADO DEL CORPUS AL CERRAR EL 31/12
+
+Medido, no estimado:
+
+| | |
+|---|---|
+| 13.488 | cartas |
+| **0** | sin resumen en castellano |
+| **0** | sin texto |
+| **0** | sin vector |
+| **0** | traducciones desactualizadas |
+| 12 | sin temas (son las notas de editores, a propósito) |
+| 42 | traducciones guardadas |
+| 1.395 | sin año gregoriano |
+| 5.351 | sin número de carta |
+
+**Los dos últimos no son deuda, son una decisión.** No se les inventa ni la
+fecha ni el número: una carta sin fecha se nota, una con fecha inventada no.
