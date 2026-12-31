@@ -100,3 +100,39 @@ describe("se llega a ellas desde el sitio", () => {
     assert.ok(!/robots:\s*\{\s*index:\s*false/.test(terminos));
   });
 });
+
+// =============================================================================
+//  EL TÍTULO LARGO DE LAS TARJETAS (31/12)
+//
+//  116 cartas tienen el destinatario con más de 90 caracteres —la más larga
+//  llega a 198— y ese campo va DENTRO del <h2> de cada resultado. No es un
+//  defecto de los datos: son cartas dirigidas a siete alumnos por su nombre,
+//  o a «todos los participantes» de un encuentro, o con la cadena entera de
+//  títulos honoríficos delante del nombre. Se leyeron para comprobarlo.
+//
+//  Se corta EN LA PANTALLA y no en la base. Si alguien decidiera «limpiar»
+//  recortando el campo a 90 caracteres, borraría destinatarios de verdad:
+//  en una cadena de honoríficos el nombre va AL FINAL, así que cortar por el
+//  principio deja los títulos y se come a la persona.
+// =============================================================================
+describe("el título de la tarjeta no se desborda", () => {
+  const css = leer("app/globals.css");
+
+  test("se corta a tres renglones", () => {
+    const bloque = css.slice(css.indexOf(".carta h2 {"), css.indexOf("}", css.indexOf(".carta h2 {")));
+    assert.match(bloque, /-webkit-line-clamp:\s*3/);
+    assert.match(bloque, /overflow:\s*hidden/);
+  });
+
+  test("y el porqué quedó escrito, para que nadie lo recorte en la base", () => {
+    assert.match(css, /el NOMBRE va al final/i);
+  });
+
+  test("el destinatario se sigue mostrando entero en el marcado", () => {
+    // Nada de `.slice(` ni de recortes en el componente: el texto completo
+    // tiene que estar en la página para el lector de pantalla y para copiar.
+    const i = buscador.indexOf("carta.destinatario ?");
+    const trozo = buscador.slice(i, i + 220);
+    assert.ok(trozo.includes("<bdi>{carta.destinatario}</bdi>"), trozo);
+  });
+});
