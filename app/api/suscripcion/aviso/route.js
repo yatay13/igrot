@@ -94,8 +94,15 @@ export async function POST(pedido) {
     if (!suscripcionId) return recibido({ nota: "sin suscripción asociada" });
 
     // ACÁ está la regla 2: se le pregunta a Mercado Pago, no se le cree al aviso.
+    //
+    // `null` acá significa UNA sola cosa: Mercado Pago contestó y dijo que esa
+    // suscripción no existe. Eso es una respuesta, no una falla, así que se
+    // cierra con 200 y no se reintenta. Si en cambio NO se pudo preguntar
+    // (red caída, corte por tiempo, un 500 de ellos), `leerSuscripcion` tira
+    // un error y cae en el `catch` de abajo, que contesta 500 para que lo
+    // vuelvan a mandar. Ver el porqué largo en app/lib/suscripciones.js.
     const s = await leerSuscripcion(suscripcionId);
-    if (!s) return recibido({ nota: "no se pudo leer la suscripción" });
+    if (!s) return recibido({ nota: "esa suscripción no existe en Mercado Pago" });
 
     const usuarioId = String(s.external_reference || "");
     if (!usuarioId) {
