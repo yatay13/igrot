@@ -1998,3 +1998,70 @@ kbd {
     font-weight: 600;
   }
 }
+
+/* ===========================================================================
+   LAS PÁGINAS LEGALES (privacidad y condiciones)
+   ---------------------------------------------------------------------------
+   Son dos páginas de texto corrido, y lo único que necesitan es que se puedan
+   LEER: una medida de renglón corta, aire entre párrafos y títulos que se
+   distingan del cuerpo sin gritar.
+
+   `max-width: 68ch` no es un número elegido a ojo: por encima de unos 75
+   caracteres por renglón el ojo pierde el salto de línea y hay que volver a
+   buscar dónde iba. En un texto que nadie tiene ganas de leer, eso alcanza
+   para que lo abandonen.
+   =========================================================================== */
+.pagina-legal {
+  max-width: 68ch;
+  margin-inline: auto;
+  padding: 40px 20px 60px;
+  text-wrap: pretty;
+}
+.pagina-legal h1 {
+  font-size: clamp(1.5rem, 4vw, 2.1rem);
+  margin: 0 0 6px;
+}
+.pagina-legal h2 {
+  font-size: 1.05rem;
+  margin: 32px 0 10px;
+  padding-top: 18px;
+  border-top: 1px solid var(--borde);
+}
+.pagina-legal p,
+.pagina-legal li {
+  line-height: 1.65;
+  color: var(--tinta);
+}
+.pagina-legal ul {
+  padding-left: 1.2em;
+}
+.pagina-legal li {
+  margin-bottom: 10px;
+}
+.pagina-legal code {
+  font-size: 0.9em;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--fondo-suave, rgba(128, 128, 128, 0.12));
+}
+.legal-fecha {
+  color: var(--suave);
+  font-size: 0.85rem;
+  margin: 0 0 28px;
+}
+.legal-volver {
+  margin-top: 40px;
+  padding-top: 20px;
+  border-top: 1px solid var(--borde);
+  font-size: 0.9rem;
+}
+
+/* En el pie del buscador. Va en su propio renglón para que no se mezcle con
+   el aviso del OCR, que es lo que de verdad importa leer ahí. */
+.pie-legal {
+  display: block;
+  margin-top: 10px;
+}
+.pie-legal a {
+  color: var(--suave);
+}

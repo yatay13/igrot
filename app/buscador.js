@@ -1340,6 +1340,16 @@ export default function Buscador({ inicio = false }) {
       <footer className="pie">
         Los textos son el OCR de los tomos originales: pueden tener errores de lectura. Ante la
         duda, mirá la página impresa.
+        {/* Los dos enlaces legales van acá y no en un menú aparte: es el único
+            lugar de la página que está en TODAS las pantallas, y es donde la
+            gente los busca. Google además exige que la política de privacidad
+            sea alcanzable desde una página pública para dejar publicar el
+            «entrar con Google». */}
+        <span className="pie-legal">
+          <a href="/privacidad">Privacidad</a>
+          <span aria-hidden="true"> · </span>
+          <a href="/terminos">Condiciones</a>
+        </span>
       </footer>
     </div>
   );
