@@ -36,6 +36,17 @@ const ABIERTAS = [
   "/api/version",
   "/robots.txt",
   "/sitemap.xml",
+  // LAS DOS PÁGINAS LEGALES TIENEN QUE QUEDAR AFUERA DEL MURO, y no es un
+  // detalle: Google exige que la política de privacidad sea PÚBLICA para
+  // dejar publicada la app de «entrar con Google». Si el muro se las tapara,
+  // el día que se prenda el cobro Google dejaría de poder leerlas y el
+  // «entrar con Google» se caería solo, sin que nada avisara.
+  //
+  // Y sacando el trámite: una condición de servicio que hay que pagar para
+  // leer no es una condición, es una trampa. La gente tiene que poder ver qué
+  // está por contratar ANTES de contratarlo.
+  "/privacidad",
+  "/terminos",
 ];
 
 export function middleware(pedido) {
