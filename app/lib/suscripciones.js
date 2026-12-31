@@ -137,13 +137,44 @@ export async function empezarSuscripcion({ usuarioId, email, deDondeVolver }) {
  */
 export async function leerSuscripcion(id) {
   const r = await mercadoPago(`/preapproval/${encodeURIComponent(id)}`, { method: "GET" });
-  return r.bien ? r.cuerpo : null;
+  return loQueContesto(r, "la suscripción", id);
 }
 
 /** Lee un cobro mensual. Sirve para llegar a la suscripción de la que salió. */
 export async function leerPagoAutorizado(id) {
   const r = await mercadoPago(`/authorized_payments/${encodeURIComponent(id)}`, { method: "GET" });
-  return r.bien ? r.cuerpo : null;
+  return loQueContesto(r, "el cobro", id);
+}
+
+/** «No existe» y «no pude preguntar» NO son lo mismo, y confundirlos cuesta plata.
+ *
+ *  Antes las dos lecturas de arriba devolvían `null` en los dos casos, y el
+ *  aviso trataba ese `null` como «no hay nada que hacer» y contestaba 200.
+ *  200 significa «recibido, no hace falta que lo repitas». Así que si Mercado
+ *  Pago estaba caído, o si la lectura se cortaba por tiempo, JUSTO cuando
+ *  llegaba el aviso que dice «esta persona acaba de pagar», ese aviso se
+ *  perdía para siempre: la persona pagaba y no entraba nunca.
+ *
+ *  Ahora se separan los dos casos:
+ *
+ *    - Mercado Pago contestó y dijo que no existe (404) → `null`. Es una
+ *      respuesta de verdad, no hay nada que reintentar.
+ *    - No se pudo preguntar (se cayó la red, se cortó por tiempo, contestaron
+ *      500) → se tira un error. El aviso lo agarra en su `catch`, contesta
+ *      500, y Mercado Pago vuelve a avisar en quince minutos. Que es
+ *      exactamente lo que ya hace cuando la que falla es nuestra base.
+ *
+ *  La regla, dicha de una vez: se contesta «recibido» SÓLO cuando de verdad
+ *  se entendió el aviso. Ante la duda, que lo repitan.
+ */
+function loQueContesto(r, queCosa, id) {
+  if (r.bien) return r.cuerpo;
+  if (r.estado === 404) return null;
+  const e = new Error(
+    `no se pudo leer ${queCosa} ${id} en Mercado Pago (${r.estado || "sin respuesta"})`
+  );
+  e.transitorio = true;
+  throw e;
 }
 
 // ---------------------------------------------------------------------------
@@ -233,13 +264,44 @@ export function comoQuedo(estadoDeMP) {
   return String(estadoDeMP || "").toLowerCase() === "authorized" ? "al_dia" : "no_al_dia";
 }
 
+/** Cuántos días dura un «al día» del que no sabemos hasta cuándo vale. */
+const DIAS_SIN_FECHA = 40;
+
+/** Una suscripción al día SIEMPRE tiene que tener fecha de vencimiento.
+ *
+ *  La puerta dice, en `estaAlDia`: si el estado es `al_dia` y la fila no
+ *  tiene `vence_el`, entra. O sea que una fila `al_dia` sin fecha es acceso
+ *  PARA SIEMPRE, que no se vuelve a revisar nunca.
+ *
+ *  Normalmente Mercado Pago manda `next_payment_date` y no hay problema. Pero
+ *  si alguna vez no lo manda —un estado nuevo, una suscripción rara, un campo
+ *  que cambia de nombre—, esa persona quedaría adentro de por vida sin pagar
+ *  un peso más, y nadie se enteraría, porque la única manera de corregir la
+ *  fila es que llegue otro aviso.
+ *
+ *  Así que cuando no sabemos hasta cuándo vale, se le pone un mes largo y
+ *  listo. Si la suscripción está viva de verdad, el cobro del mes que viene
+ *  trae su propio aviso y la fecha se corre sola antes de llegar acá. Y si no
+ *  está viva, el acceso se apaga solo en cuarenta días en vez de durar para
+ *  siempre.
+ *
+ *  Es la regla de la casa de siempre, aplicada al tiempo: ante la duda no se
+ *  abre, y menos se deja abierto.
+ */
+export function hastaCuando(estadoDeLaCasa, venceEl) {
+  if (venceEl) return venceEl;
+  if (estadoDeLaCasa !== "al_dia") return null;
+  return new Date(Date.now() + DIAS_SIN_FECHA * 24 * 60 * 60 * 1000).toISOString();
+}
+
 /** Guarda en la base lo que dijo Mercado Pago. */
 export async function anotarSuscripcion({ usuarioId, mpId, estadoDeMP, venceEl }) {
+  const estado = comoQuedo(estadoDeMP);
   return rpc("anotar_suscripcion", {
     p_usuario: String(usuarioId),
     p_mp_id: String(mpId),
-    p_estado: comoQuedo(estadoDeMP),
+    p_estado: estado,
     p_estado_mp: String(estadoDeMP || "").slice(0, 40),
-    p_vence_el: venceEl || null,
+    p_vence_el: hastaCuando(estado, venceEl),
   });
 }
