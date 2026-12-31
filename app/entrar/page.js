@@ -36,6 +36,12 @@ function adondeVolver() {
   return /^\/(?!\/)/.test(pedido) ? pedido : "/";
 }
 
+/** El «?volver_a=…» para colgarle al enlace de Google, si hay adónde volver. */
+function colaDelVolver() {
+  const a = adondeVolver();
+  return a && a !== "/" ? `?volver_a=${encodeURIComponent(a)}` : "";
+}
+
 export default function Entrar() {
   const [momento, setMomento] = useState("mirando"); // mirando | correo | codigo | pagar
   const [email, setEmail] = useState("");
@@ -172,9 +178,24 @@ export default function Entrar() {
         {momento === "correo" && (
           <form onSubmit={pedirElCodigo} className="entrada-form">
             <h2>Entrar</h2>
+
+            {/* GOOGLE PRIMERO, Y NO ES CASUAL. Es un clic contra «abrí el
+                mail, copiá seis números, volvé y pegalos». El del correo
+                queda abajo para quien no tenga cuenta de Google o no quiera
+                usarla. Es un enlace y no un botón porque lo que hace es irse
+                de la página, y así anda aunque el javascript no haya
+                cargado. */}
+            <a className="con-google" href={`/api/entrada/google${colaDelVolver()}`}>
+              <span aria-hidden="true" className="con-google-g">
+                G
+              </span>
+              Entrar con Google
+            </a>
+
+            <p className="entrada-o">o con tu correo</p>
+
             <p className="entrada-nota">
-              Poné tu correo y te mandamos un código de seis dígitos. No hace falta
-              contraseña.
+              Te mandamos un código de seis dígitos. No hace falta contraseña.
             </p>
             <label htmlFor="correo">Correo</label>
             <input
