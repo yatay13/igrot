@@ -950,9 +950,24 @@ export default function Buscador({ inicio = false }) {
           de región en región —que es como se navega— se pasaba de largo
           justamente la caja de buscar. Con esto, el buscador es una región
           con nombre y se llega de un salto. */}
+      {/* EL FORMULARIO FUNCIONA AUNQUE EL JAVASCRIPT NO HAYA CARGADO.
+          Probándolo en el sitio publicado apareció esto: entre que la página
+          se ve y que termina de despertarse pasa casi un segundo, y en ese
+          rato el `onSubmit` de abajo todavía no está puesto. Quien escribía y
+          apretaba Enter rápido —o con el teléfono en la calle, que es cuando
+          más tarda— mandaba el formulario como lo manda el navegador de toda
+          la vida, sin ir a ningún lado, y la búsqueda se perdía.
+
+          Con `action` y `method`, ese envío «crudo» va a parar justo adonde
+          tiene que ir: /buscar?q=lo-que-escribió. No hace falta que el
+          javascript esté listo, y el `name="q"` es lo que hace que el
+          navegador arme esa dirección solo. Cuando sí está listo, el
+          `preventDefault` de abajo manda y no se recarga nada. */}
       <form
         role="search"
         aria-label="Buscar cartas"
+        action={RUTA_DE_RESULTADOS}
+        method="get"
         className={arriba ? "buscador" : "buscador pegado"}
         onSubmit={(e) => {
           e.preventDefault();
@@ -962,6 +977,7 @@ export default function Buscador({ inicio = false }) {
         <input
           ref={cajaDeTexto}
           type="search"
+          name="q"
           value={consulta}
           onChange={(e) => setConsulta(e.target.value)}
           // Corto a propósito. El texto anterior —«por ejemplo: cartas sobre la
