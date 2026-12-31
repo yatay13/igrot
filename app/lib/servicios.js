@@ -987,8 +987,30 @@ export function datosParaElPedido(datos, parte = 1) {
   const lineas = [];
   const crudo = datos.mes_hebreo && MESES_HEBREOS[datos.mes_hebreo]?.[0];
   const mes = crudo ? crudo.replace(/(^|\s)(\p{L})/gu, (_, a, b) => a + b.toUpperCase()) : null;
-  if (datos.anio_hebreo && mes && datos.dia_hebreo) {
-    const año = 5000 + ((datos.anio_hebreo - 5000) % 1000);
+  // SE DA LO QUE HAYA, NO TODO O NADA.
+  //
+  // Hasta el 31/12 esto exigía las tres cosas —día, mes y año— para decir
+  // algo. Si faltaba una sola, el modelo traducía SIN NINGÚN dato verificado,
+  // como si la base no supiera nada. Son 376 cartas del corpus que tienen el
+  // día o el mes comprobados y traducían a ciegas.
+  //
+  // Y no es teórico. Se encontró traduciendo una carta cuyo encabezado dice
+  // `כ"ח טבת תרפ"ט` —28 de Tevet— y que en la base tiene el día 28 y el mes
+  // Tevet pero el año en blanco. Al francés salió «28 Tevet 5689», bien. Al
+  // portugués, con el mismo texto y el mismo pedido, salió «25 de Tevet»:
+  // el modelo leyó mal el numeral hebreo y no tenía con qué contrastarlo.
+  // La base sabía el día. Nadie se lo dijo.
+  //
+  // Ahora se arma el aviso con las partes que estén, y se dice cuáles NO
+  // están verificadas, para que el modelo no crea que el silencio sobre el
+  // año es permiso para inventarlo.
+  const año = datos.anio_hebreo ? 5000 + ((datos.anio_hebreo - 5000) % 1000) : null;
+  const partes = [];
+  if (datos.dia_hebreo) partes.push({ que: "el día", valor: String(datos.dia_hebreo) });
+  if (mes) partes.push({ que: "el mes", valor: mes });
+  if (año) partes.push({ que: "el año", valor: String(año) });
+
+  if (partes.length === 3) {
     lineas.push(
       `LA FECHA DE ESTA CARTA YA ESTÁ VERIFICADA: ${datos.dia_hebreo} de ` +
         `${mes} de ${año}` +
@@ -996,10 +1018,18 @@ export function datosParaElPedido(datos, parte = 1) {
         `. Si el encabezado del original está roto por el OCR, usá ESTA ` +
         `fecha. No deduzcas otra ni "corrijas" ésta.`
     );
-  } else if (datos.anio_hebreo) {
+  } else if (partes.length) {
+    const comprobado = partes.map((p) => `${p.que} es ${p.valor}`).join(", ");
+    const faltan = ["el día", "el mes", "el año"].filter(
+      (q) => !partes.some((p) => p.que === q)
+    );
     lineas.push(
-      `EL AÑO DE ESTA CARTA YA ESTÁ VERIFICADO: ${datos.anio_hebreo}. No ` +
-        `deduzcas otro.`
+      `DE LA FECHA DE ESTA CARTA YA ESTÁ VERIFICADO: ${comprobado}. Usá ` +
+        `eso aunque el encabezado del original se lea distinto, porque el ` +
+        `OCR puede haberlo roto. ` +
+        `${faltan.join(" y ")} ${faltan.length > 1 ? "no están verificados" : "no está verificado"}: ` +
+        `copialo tal como esté escrito en el texto, y si no se entiende ` +
+        `dejalo en hebreo entre corchetes en vez de deducirlo.`
     );
   }
   if (datos.numero_carta && datos.numero_carta_valor) {
@@ -1116,6 +1146,38 @@ export function revisarTraduccion(traduccion, datos, parte = 1) {
       avisos.push(
         `el encabezado dice el mes ${nombrados.join("/")} y la base dice ${datos.mes_hebreo}`
       );
+    }
+  }
+
+  // 1 bis. EL DÍA DEL MES, que es el que faltaba.
+  //
+  //  El control del mes y el del año existían desde el 31/12 a la mañana, y
+  //  el del día no. Justamente el día es lo más fácil de leer mal: en hebreo
+  //  va escrito con letras (`כ"ח` = 28) y una letra mal leída cambia el
+  //  número sin que nada se vea roto. Caso real que destapó esto: la misma
+  //  carta traducida al francés salió «28 Tevet» —correcto— y al portugués
+  //  «25 de Tevet». Los dos controles viejos pasaron, porque el mes y el año
+  //  estaban bien.
+  //
+  //  CÓMO SE BUSCA, Y POR QUÉ ASÍ. Se busca un número de una o dos cifras
+  //  pegado antes del nombre del mes, con lo que sea que haya en el medio en
+  //  cada idioma («28 de Tevet», «28 Tevet», «le 28 Tevet», «28. Tevet»).
+  //  Un año de cuatro cifras no entra, así que 5689 no se confunde con un
+  //  día. Si no hay ningún número ahí, no se avisa nada: puede que la
+  //  traducción simplemente no ponga el día.
+  if (datos.dia_hebreo && esperados) {
+    for (const forma of esperados) {
+      const re = new RegExp(`(\\d{1,2})[\\s.,]*(?:de|du|of|d')?[\\s.,]*${forma}`, "iu");
+      const encontrado = encabezado.match(re);
+      if (encontrado) {
+        const dia = Number(encontrado[1]);
+        if (dia >= 1 && dia <= 30 && dia !== datos.dia_hebreo) {
+          avisos.push(
+            `el encabezado dice el día ${dia} y la base dice ${datos.dia_hebreo}`
+          );
+        }
+        break;
+      }
     }
   }
 
