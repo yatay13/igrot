@@ -33,7 +33,7 @@ export const metadata = {
 
 export default function Privacidad() {
   return (
-    <main className="envoltorio pagina-legal">
+    <main id="principal" className="envoltorio pagina-legal">
       <h1>Política de privacidad</h1>
       <p className="legal-fecha">Última actualización: 31 de diciembre de 2026</p>
 
