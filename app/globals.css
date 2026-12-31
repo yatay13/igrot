@@ -1310,6 +1310,59 @@ button:disabled {
   color: var(--suave);
   line-height: 1.55;
 }
+
+/* El botón de Google. Es un enlace, no un botón, porque lo que hace es irse
+   de la página: así funciona aunque el javascript no haya cargado. */
+.con-google {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 13px 16px;
+  font-size: 1rem;
+  font-weight: 600;
+  text-decoration: none;
+  color: var(--texto);
+  background: var(--panel-2);
+  border: 1px solid var(--borde-fuerte);
+  border-radius: 10px;
+  transition: border-color 140ms ease, transform 140ms ease;
+}
+.con-google:hover {
+  border-color: var(--tinta);
+  transform: translateY(-1px);
+}
+.con-google-g {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  font-family: Arial, sans-serif;
+  font-weight: 700;
+  color: #fff;
+  background: #4285f4;
+  border-radius: 50%;
+  line-height: 1;
+}
+/* La rayita de «o con tu correo»: una línea a cada lado del texto, hecha con
+   bordes y no con imágenes. */
+.entrada-o {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 6px 0 0;
+  font-size: 0.8rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--suave);
+}
+.entrada-o::before,
+.entrada-o::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--borde-fuerte);
+}
 .entrada-error,
 .entrada-aviso {
   margin: 16px 0 0;
