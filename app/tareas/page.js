@@ -461,7 +461,7 @@ export default function Tareas() {
         <p className="titulo-lat">Tareas de mantenimiento</p>
       </header>
 
-      <main className="tareas">
+      <main id="principal" className="tareas">
         <section className="carta">
           <h2>Vectorizar el corpus</h2>
           <p className="resumen">
