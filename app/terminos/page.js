@@ -32,7 +32,7 @@ export const metadata = {
 
 export default function Terminos() {
   return (
-    <main className="envoltorio pagina-legal">
+    <main id="principal" className="envoltorio pagina-legal">
       <h1>Condiciones del servicio</h1>
       <p className="legal-fecha">Última actualización: 31 de diciembre de 2026</p>
 
