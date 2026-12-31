@@ -747,6 +747,23 @@ export default function Pagina() {
     return () => window.removeEventListener("scroll", alRodar);
   }, []);
 
+  /** Lo que se le dice en voz alta a quien usa lector de pantalla.
+   *
+   *  Tiene que ser una frase corta y entera: el lector la lee de un tirón
+   *  cuando cambia. Por eso no se reutiliza el renglón del conteo, que está
+   *  lleno de abreviaturas y de teclas.
+   */
+  const anuncio = useMemo(() => {
+    if (buscando) return "Buscando…";
+    if (error) return `No se pudo buscar. ${error.texto || ""}`.trim();
+    if (resultados === null) return "";
+    if (resultados.length === 0) return "No se encontró ninguna carta.";
+    const cuantas = total > resultados.length
+      ? `${total.toLocaleString("es-AR")} cartas encontradas, mostrando las primeras ${resultados.length}`
+      : `${resultados.length} carta${resultados.length === 1 ? "" : "s"} encontrada${resultados.length === 1 ? "" : "s"}`;
+    return `${cuantas}.`;
+  }, [buscando, error, resultados, total]);
+
   /** Las fichas de los filtros puestos, con su nombre legible. */
   const fichas = useMemo(() => {
     const f = [];
@@ -846,7 +863,16 @@ export default function Pagina() {
         </p>
       </header>
 
+      {/* `role="search"` NO ES DECORACIÓN. Sin él, el buscador quedaba fuera
+          de todo punto de referencia de la página: axe-core lo marcaba como
+          «todo el contenido tiene que estar dentro de un landmark», y en la
+          práctica significa que quien navega con lector de pantalla saltando
+          de región en región —que es como se navega— se pasaba de largo
+          justamente la caja de buscar. Con esto, el buscador es una región
+          con nombre y se llega de un salto. */}
       <form
+        role="search"
+        aria-label="Buscar cartas"
         className={arriba ? "buscador" : "buscador pegado"}
         onSubmit={(e) => {
           e.preventDefault();
@@ -1017,6 +1043,17 @@ export default function Pagina() {
       </details>
 
       <main id="resultados">
+        {/* EL AVISO HABLADO.
+            La búsqueda no recarga la página: cambia el contenido y listo.
+            Para quien mira, eso se ve; para quien usa lector de pantalla, no
+            pasó nada —el lector no anuncia lo que cambia salvo que se lo
+            pidan—. Así que acá se le dice, en una línea que existe siempre
+            (una región viva que aparece y desaparece no se anuncia) y que no
+            ocupa lugar en la pantalla. */}
+        <p className="solo-lectores" role="status" aria-live="polite">
+          {anuncio}
+        </p>
+
         {error && <Problema {...error} />}
 
         {aviso && !error && <p className="aviso">{aviso}</p>}
@@ -1261,6 +1298,10 @@ function Resultado({
   const [detalle, setDetalle] = useState(null);
   const [idioma, setIdioma] = useState("es");
   const [traducciones, setTraducciones] = useState({});
+  // Los reparos del servidor sobre la traducción que acaba de hacer, por
+  // idioma. Casi siempre está vacío; cuando no lo está, el lector tiene que
+  // enterarse antes de citar la carta.
+  const [avisosDeTraduccion, setAvisosDeTraduccion] = useState({});
   // Qué idiomas quedaron COMPLETOS. Sin esto, una traducción cortada a mitad
   // de camino dejaba el botón muerto: `traducir` salía en la primera línea
   // porque ya había algo guardado, y no había manera de retomar sin recargar
@@ -1426,6 +1467,9 @@ function Resultado({
 
     const tramos = partirEnTramos(carta.texto);
     const hechos = [];
+    // Lo que el servidor haya marcado como «esto no coincide con lo que la
+    // base sabe de la carta». Ver `revisarTraduccion` en servicios.js.
+    const marcas = [];
 
     try {
       for (let i = 0; i < tramos.length; i++) {
@@ -1453,10 +1497,12 @@ function Resultado({
             continue;
           }
           hechos.push(datos.traduccion);
+          if (Array.isArray(datos.avisos)) marcas.push(...datos.avisos);
         }
 
         // Se muestra lo que ya está traducido mientras siguen los demás.
         setTraducciones((t) => ({ ...t, [idioma]: hechos.join("\n\n") }));
+        if (marcas.length) setAvisosDeTraduccion((a) => ({ ...a, [idioma]: [...marcas] }));
       }
       setCompletas((c) => ({ ...c, [idioma]: true }));
       setAvance(null);
@@ -1660,6 +1706,19 @@ function Resultado({
       {traduccion && (
         <div className={idioma === "he" || idioma === "yi" ? "traduccion rtl" : "traduccion"}>
           <h3>{IDIOMAS.find((i) => i.valor === idioma)?.nombre}</h3>
+          {/* CUANDO LA TRADUCCIÓN NO COINCIDE CON LA BASE.
+              El servidor compara el encabezado traducido con la fecha que la
+              base tiene verificada y, si no coinciden, le pide al modelo que
+              lo rehaga. Si ni al segundo intento coincide, llega marcada. Eso
+              hay que decirlo: este buscador existe para CITAR cartas, y una
+              fecha inventada no la verifica nadie porque no parece rota. */}
+          {avisosDeTraduccion[idioma]?.length > 0 && (
+            <p className="aviso-traduccion">
+              Ojo con la fecha del encabezado: la traducción no coincide con lo
+              que figura en la ficha de la carta ({avisosDeTraduccion[idioma].join("; ")}
+              ). Para citarla, usá la fecha de la ficha.
+            </p>
+          )}
           {traduccion}
         </div>
       )}

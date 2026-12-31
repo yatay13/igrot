@@ -332,6 +332,23 @@ body::after {
   outline-offset: -4px;
 }
 
+/* SÓLO PARA QUIEN USA LECTOR DE PANTALLA.
+   Se ve con el lector y no se ve con los ojos. No se usa `display: none` ni
+   `visibility: hidden` a propósito: las dos cosas también lo esconden del
+   lector, que es justo lo contrario de lo que hace falta acá. */
+.solo-lectores {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
 .envoltorio {
   max-width: var(--ancho-pagina);
   margin: 0 auto;
@@ -533,6 +550,28 @@ button:disabled {
   border-color: var(--tinta-viva);
 }
 
+/* ---------- la página de «no está» ----------------------------------- */
+.no-esta {
+  padding: 18vh 20px 20px;
+  text-align: center;
+}
+.no-esta h1 {
+  font-size: clamp(1.4rem, 4vw, 2rem);
+  margin: 0 0 12px;
+}
+.no-esta p {
+  color: var(--suave);
+  margin: 0 0 20px;
+}
+/* El enlace de vuelta usa `.principal`, que está pensado para un <button>:
+   un <a> no trae ni borde ni relleno propios, así que se los damos acá. */
+.no-esta a.principal {
+  display: inline-block;
+  border: 1px solid var(--tinta);
+  border-radius: var(--radio-chico);
+  text-decoration: none;
+}
+
 /* ---------- filtros ----------------------------------------------------
    Cerrados son un renglón discreto debajo del buscador, no otra tarjeta
    blanca del mismo tamaño que la de arriba: compitiendo con el campo de
@@ -667,6 +706,21 @@ button:disabled {
   text-wrap: pretty;
   box-shadow: var(--sombra);
 }
+/* El reparo sobre una traducción que no coincide con la ficha de la carta.
+   Va DENTRO del bloque de la traducción y antes del texto, porque es algo
+   que hay que leer antes de citar, no después. Discreto pero visible: no es
+   un error del sitio, es una advertencia sobre el contenido. */
+.aviso-traduccion {
+  margin: 0 0 14px;
+  padding: 10px 14px;
+  border-inline-start: 3px solid var(--alerta);
+  background: var(--panel-2);
+  border-radius: var(--radio-chico);
+  font-size: 0.88rem;
+  color: var(--suave);
+  text-wrap: pretty;
+}
+
 .aviso.mal {
   color: var(--alerta);
   border-color: color-mix(in oklab, var(--alerta) 45%, var(--borde));
