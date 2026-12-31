@@ -1,11 +1,16 @@
 import { rpc, tabla } from "../../lib/servicios.js";
 import { mensajeParaAfuera, primeraFila } from "../../lib/guardias.js";
+import { laPuerta } from "../../lib/puerta.js";
 
 export const runtime = "nodejs";
 export const maxDuration = 20;
 // Un minuto. Antes era una hora, y después de cargar cartas nuevas el sitio
 // seguía anunciando el número viejo sin que nada estuviera mal en la base.
-export const revalidate = 60;
+// `revalidate` se saca: una ruta cacheada por Next se serviría IGUAL a
+// quien no pasó la puerta, porque la respuesta guardada no vuelve a
+// ejecutar el control. Es la misma trampa del caché de la base del 25/12,
+// y acá dejaría ver los temas, los tomos y el tamaño del corpus sin pagar.
+export const dynamic = "force-dynamic";
 
 /** Las listas contadas por la base, que es la única que las sabe exactas. */
 async function desdeLaBase() {
@@ -70,7 +75,10 @@ async function comoSePueda() {
   };
 }
 
-export async function GET() {
+export async function GET(pedido) {
+  const cerrada = await laPuerta(pedido);
+  if (cerrada) return cerrada;
+
   try {
     return Response.json(await desdeLaBase());
   } catch (primerError) {
