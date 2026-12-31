@@ -841,6 +841,26 @@ button:disabled {
   letter-spacing: -0.01em;
   /* El encabezado de una carta puede venir en hebreo. */
   unicode-bidi: isolate;
+  /* EL TÍTULO SE CORTA A TRES RENGLONES, Y NADA MÁS QUE EN LA PANTALLA.
+     ---------------------------------------------------------------------
+     El destinatario va adentro de este título, y hay 116 cartas donde ese
+     campo pasa los 90 caracteres: llega a 198. No está roto —son cartas
+     dirigidas a siete alumnos por su nombre, o «a todos los participantes
+     del farbrenguen de Iud-Tes Kislev…», o una cadena entera de títulos
+     honoríficos antes del nombre— pero una tarjeta de resultado con un
+     título de seis renglones tapa a las de al lado.
+
+     SE CORTA CON CSS Y NO EN LOS DATOS, a propósito: el texto completo
+     sigue en la página. Los lectores de pantalla lo leen entero, el
+     buscador del navegador lo encuentra, y copiar y pegar lo trae todo.
+     Recortarlo en la base habría borrado destinatarios de verdad: en una
+     cadena de honoríficos el NOMBRE va al final, así que cortar por los
+     primeros 90 caracteres deja los títulos y se come a la persona. */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
 }
 .meta {
   font-size: 0.82rem;
