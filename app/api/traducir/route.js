@@ -2,7 +2,7 @@ import {
   traducir,
   traduccionGuardada,
   guardarTraduccion,
-  textoDeLaCarta,
+  datosDeLaCarta,
   NOMBRE_DE_IDIOMA,
 } from "../../lib/servicios.js";
 import {
@@ -108,7 +108,12 @@ export async function POST(pedido) {
     //    no cuesta nada en el camino rápido. Y va ANTES de llamar a Gemini,
     //    así que también sirve de freno al gasto: por esta ruta sólo se puede
     //    traducir texto que de verdad está en el corpus.
-    const original = await textoDeLaCarta(carta);
+    //    Y de paso trae la fecha y el número de carta que la base ya tiene
+    //    verificados, para dárselos al modelo en vez de que los adivine. Ver
+    //    `datosDeLaCarta` en servicios.js: es el arreglo de raíz de las
+    //    fechas inventadas.
+    const datos = await datosDeLaCarta(carta);
+    const original = datos?.texto ?? null;
     if (original == null) {
       return Response.json({ error: "esa carta no existe" }, { status: 404 });
     }
@@ -123,8 +128,16 @@ export async function POST(pedido) {
       process.env.GEMINI_API_KEY,
       n,
       de,
-      huellaDelVisitante(pedido)
+      huellaDelVisitante(pedido),
+      datos
     );
+
+    // Si después del reintento la traducción SIGUE contradiciendo a la base,
+    // queda anotado en los registros de Vercel con el id de la carta. Es la
+    // única manera de enterarse de que un modelo nuevo empezó a inventar.
+    if (salida?.avisos?.length) {
+      console.warn("traducción que contradice la base:", carta, idioma, salida.avisos.join(" · "));
+    }
 
     // 4. Guardarla para la próxima. Tampoco puede romper nada: si esto falla,
     //    la traducción igual se devuelve.
