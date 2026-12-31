@@ -1245,6 +1245,59 @@ button:disabled {
   transform: none;
 }
 
+/* --- VOLVER AL INICIO ---------------------------------------------------- */
+/* Dos caminos para lo mismo, a propósito. El título es el que la gente
+   intenta sola, sin que nadie se lo diga; el botón «Inicio» es para quien no
+   lo intenta. Ninguno de los dos aparece en la página de inicio, porque un
+   enlace a la página donde ya estás no lleva a ningún lado.
+
+   El título NO cambia de aspecto por ser un enlace: sigue siendo la portada
+   del sefer, no un enlace subrayado en el medio de la cabecera. Lo único que
+   hace es levantarse un pelo al pasar por encima, que alcanza para que se
+   entienda que se puede tocar. */
+.al-inicio {
+  display: block;
+  color: inherit;
+  text-decoration: none;
+  transition: transform 140ms ease;
+}
+.al-inicio:hover {
+  transform: translateY(-1px);
+}
+/* El foco del teclado SÍ se ve, y con el recuadro completo: quien navega con
+   Tab tiene que saber dónde está parado, y acá el objetivo es todo el bloque
+   del título, no una palabra suelta. */
+.al-inicio:focus-visible {
+  outline: 2px solid var(--tinta);
+  outline-offset: 6px;
+  border-radius: 10px;
+}
+
+.boton-inicio {
+  display: inline-grid;
+  place-items: center;
+  height: 38px;
+  padding: 0 16px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  text-decoration: none;
+  color: var(--tinta);
+  background: var(--panel);
+  border: 1px solid var(--borde-fuerte);
+  border-radius: 999px;
+  box-shadow: var(--sombra);
+  transition: border-color 140ms ease, transform 140ms ease;
+}
+.boton-inicio:hover {
+  border-color: var(--tinta);
+  transform: translateY(-1px);
+}
+.boton-inicio:active {
+  transform: none;
+}
+
 /* --- EL BUSCADOR PEGADO AL TECHO ---------------------------------------- */
 /* Al bajar, el buscador se queda arriba. En una lista de veinte cartas, tener
    que volver al principio para cambiar la búsqueda es el viaje más molesto de
