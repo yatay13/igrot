@@ -931,7 +931,19 @@ export default function Buscador({ inicio = false }) {
             <p className="titulo-lat">Buscador de las cartas del Rebe de Lubavitch</p>
           </>
         ) : (
-          <a className="al-inicio" href="/" aria-label="Volver al inicio">
+          // SIN `aria-label`, Y A PROPÓSITO.
+          //
+          // Tenía aria-label="Volver al inicio", y eso rompe el criterio 2.5.3
+          // de la WCAG: el nombre accesible de un control tiene que CONTENER el
+          // texto que se ve. Acá se ve «אגרות קודש / Buscador de las cartas del
+          // Rebe de Lubavitch» y el nombre decía otra cosa, así que quien maneja
+          // la computadora por voz y dice «hacé clic en Igrot Kodesh» no
+          // encontraba nada. axe-core lo marca como «serious».
+          //
+          // Sin el atributo, el nombre accesible pasa a ser el texto visible,
+          // que es lo que hace falta. Que además lleve al inicio no se pierde:
+          // al lado hay un botón «Inicio» que lo dice con todas las letras.
+          <a className="al-inicio" href="/">
             <h1 className="titulo-heb" lang="he" dir="rtl">
               אגרות קודש
             </h1>
@@ -1167,7 +1179,7 @@ export default function Buscador({ inicio = false }) {
         </div>
       </details>
 
-      <main id="resultados">
+      <main id="principal">
         {/* EL AVISO HABLADO.
             La búsqueda no recarga la página: cambia el contenido y listo.
             Para quien mira, eso se ve; para quien usa lector de pantalla, no

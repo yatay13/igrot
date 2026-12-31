@@ -23,7 +23,7 @@ export const metadata = {
 
 export default function NoEstá() {
   return (
-    <main className="envoltorio no-esta">
+    <main id="principal" className="envoltorio no-esta">
       <h1>No encontramos esa página</h1>
       <p>
         Puede que el enlace esté viejo o que tenga algo mal escrito. Las cartas

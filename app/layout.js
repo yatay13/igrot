@@ -93,10 +93,21 @@ export default function RootLayout({ children }) {
     <html lang="es" className={`${latina.variable} ${hebreo.variable}`}>
       <body>
         {/* Para quien navega con el teclado: el primer tabulador ofrece saltar
-            los filtros e ir directo a los resultados. Está escondido hasta que
-            recibe el foco. */}
-        <a className="salto" href="#resultados">
-          Saltar a los resultados
+            la cabecera y los filtros e ir directo al contenido. Está escondido
+            hasta que recibe el foco.
+
+            APUNTA A `#principal`, Y ESO IMPORTA. Hasta el 31/12 apuntaba a
+            `#resultados`, que existe SÓLO en la página del buscador. Como este
+            archivo es el layout raíz, el enlace sale en TODAS las páginas: en
+            /privacidad, /terminos, /entrar, /tareas y en la de «no está»
+            apuntaba a un ancla inexistente, así que el primer tabulador de
+            esas páginas ofrecía un salto que no llevaba a ningún lado. Lo
+            encontró axe-core («skip-link»), no se ve mirando el código.
+
+            La regla, para que no vuelva a pasar: CADA página tiene que poner
+            `id="principal"` en su <main>. Lo vigila pruebas/pagina_accesible. */}
+        <a className="salto" href="#principal">
+          Saltar al contenido
         </a>
         {children}
       </body>
