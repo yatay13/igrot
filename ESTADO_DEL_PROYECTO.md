@@ -3934,3 +3934,155 @@ COOP/CORP). Peso total 487 KB.
 - `pruebas/pagina_accesible.test.mjs` (14): las cuatro cosas de arriba. Son
   pruebas de lectura del código, porque lo que hay que evitar es que alguien
   saque un atributo «que no se ve» justamente porque no se ve.
+
+---
+
+## 27. EL INICIO APARTE, Y EL MURO DE SUSCRIPCIÓN (31/12, segunda vuelta)
+
+Dos pedidos de Ariel en el mismo día: que el sitio tenga una portada que se
+quede en su lugar, y que haya que pagar para entrar.
+
+### 27.1. EL INICIO Y LOS RESULTADOS, SEPARADOS
+
+**El problema, que no era técnico sino de uso.** Había UNA sola página: `/`
+era la portada y también los resultados, y la búsqueda se escribía encima
+(`/?q=…&carta=…`). Como el navegador recuerda la última dirección visitada,
+escribir «igrot» en la barra devolvía la última búsqueda con su carta
+abierta. Para empezar de cero había que borrar la dirección a mano.
+
+**Ahora** el inicio vive en `/` y los resultados en `/buscar?…`. Es el mismo
+componente (`app/buscador.js`, que era el `app/page.js` de antes) con una
+bandera `inicio`; dos archivos de tres líneas lo montan en cada dirección. Se
+hizo así y no con dos portadas porque dos portadas en paralelo se separan
+solas: alguien arregla una y se olvida de la otra.
+
+**Los enlaces viejos no se rompen.** Los `/?q=…` que están en chats y
+favoritos de otra gente desde hace meses siguen andando: el inicio los manda
+a `/buscar` con todo lo que traían, con `replace` y no `push` para que el
+botón «atrás» no los devuelva al enlace viejo y los deje rebotando.
+
+**El camino de vuelta.** En los resultados, el título del sitio es un enlace
+a `/` —que es lo que la gente intenta sola— y además hay un botón «Inicio»
+al lado del interruptor de tema, para quien no lo intenta.
+
+**Dos cosas que aparecieron verificándolo en el navegador y se arreglaron:**
+
+1. El enlace de «Copiar cita» armaba `?carta=<id>` a mano y **tiraba la
+   búsqueda**. La página de resultados necesita la búsqueda para tener algo
+   que mostrar, así que ese enlace le abría al que lo recibía una portada
+   vacía: el enlace para citar una carta no servía para citar nada. Ahora
+   copia la dirección que ya está en la barra, que trae todo.
+2. Entre que la página se ve y que termina de despertarse pasa casi un
+   segundo, y en ese rato apretar Enter mandaba el formulario como lo manda
+   el navegador de toda la vida: a ningún lado. **La búsqueda se perdía.** Se
+   le puso `action="/buscar"`, `method="get"` y `name="q"` a la caja, así el
+   envío crudo cae justo donde tiene que caer. Ahora el buscador anda aunque
+   el javascript no haya cargado.
+
+`/buscar` lleva `noindex` (cada dirección se arma con lo que escribe un
+visitante: son infinitas y todas parecidas, y eso arrastra para abajo a la
+portada) pero `follow: true`, y NO se bloquea en robots.txt, porque si se
+bloqueara el rastreo Google no podría leer el `noindex`.
+
+### 27.2. EL MURO: HAY QUE PAGAR PARA ENTRAR
+
+Ariel eligió: Mercado Pago, suscripción mensual, todo cerrado. Antes de
+armarlo se le dijo por escrito que el texto de las Igrot Kodesh lo publica
+Kehot y que cobrar por el acceso es distinto a tenerlo abierto; eligió
+seguir igual.
+
+**LO MÁS IMPORTANTE DE TODO ESTO: se sube APAGADO.** Mientras la variable
+`EXIGIR_SUSCRIPCION` no valga `si`, la puerta deja pasar a todo el mundo y el
+sitio funciona exactamente como antes. Verificado con el sitio compilado y
+corriendo: sin la variable, `/` da 200, `/buscar` da 200 y `/api/buscar`
+llega a la base. Un cambio de esta clase que se sube y cierra el sitio en el
+mismo segundo no se puede probar: o anda, o te quedaste afuera vos también.
+
+**Las piezas:**
+
+| Archivo | Qué hace |
+|---|---|
+| `app/lib/cuentas.js` | Sesiones: pedir el código, canjearlo, renovar, galletitas |
+| `app/lib/puerta.js` | `laPuerta(pedido)`: la única función que decide quién pasa |
+| `app/lib/suscripciones.js` | Mercado Pago: abrir la suscripción, leerla, validar la firma |
+| `middleware.js` | La cortina: manda a `/entrar` a quien no tiene sesión |
+| `app/entrar/` | La pantalla: correo → código → suscripción |
+| `app/api/entrada/*` | Pedir el código, canjearlo, salir, preguntar quién soy |
+| `app/api/suscripcion` | Abre el pago y devuelve adónde ir |
+| `app/api/suscripcion/aviso` | El aviso de Mercado Pago |
+| `sql/cuentas_y_suscripciones.sql` | La tabla y la única función que la escribe |
+
+**LA PUERTA ESTÁ EN EL SERVIDOR, NO EN LA PANTALLA.** Esconder el buscador
+con javascript no cierra nada: cualquiera abre la consola y le pega directo a
+`/api/buscar`. Las cuatro rutas que dan cartas (`buscar`, `carta`, `facetas`,
+`traducir`) llaman a `laPuerta` como primera línea, antes de tocar la base y
+antes de gastarle una llamada a Gemini a nadie. El middleware es la cortina,
+no la cerradura: sin él, quien no entró vería una pantalla de búsqueda que no
+le funciona y no entendería por qué.
+
+**Un detalle que podría haber dejado un agujero:** `/api/facetas` estaba
+declarada `revalidate = 60`. Una respuesta cacheada por Next **no vuelve a
+ejecutar el control**: se le serviría igual a quien no pasó la puerta, y eso
+deja ver los temas, los tomos y el tamaño del corpus sin pagar. Es la misma
+trampa del caché de la base del 25/12. Se le sacó el `revalidate`.
+
+**Dos puertas distintas, y la diferencia importa:** 401 es «no hay sesión» y
+402 es «hay sesión pero no está paga». Un 403 para los dos casos obligaría a
+la página a adivinar, y mandar a pagar a alguien que lo único que tiene es la
+sesión vencida es la peor manera de perder a alguien que ya estaba pagando.
+
+**Sin contraseñas.** Se entra con un código de seis dígitos que llega por
+correo. Las llaves de la sesión viven en galletitas `httpOnly`, que el
+javascript no puede leer: en `localStorage` cualquier script que se cuele se
+las lleva.
+
+**El camino de Mercado Pago que se eligió, y por qué.** Tienen dos: con plan
+y sin plan. Con plan la documentación exige `card_token_id`, o sea tokenizar
+la tarjeta nosotros —meter el formulario de la tarjeta DENTRO del sitio— y
+además el plan tiene un solo `external_reference` para todos, así que cuando
+llegara el aviso del cobro no habría manera de saber de quién es. Sin plan,
+con `status: "pending"`, se crea una suscripción por persona con SU
+referencia y Mercado Pago devuelve el `init_point` de su propia pantalla de
+pago. **Los datos de la tarjeta no tocan este servidor en ningún momento.**
+
+**LA FIRMA DEL AVISO es lo único que separa un cobro real de un POST
+inventado**, porque esa dirección es pública. La plantilla sale de la
+documentación de Mercado Pago, leída para esto y no de memoria:
+
+    id:[data.id_url];request-id:[x-request-id_header];ts:[ts_header];
+
+con el `data.id` sacado de la DIRECCIÓN (no del cuerpo), en minúscula, las
+partes que no lleguen sacadas de la plantilla, HMAC-SHA256 en hexadecimal con
+la firma secreta, y la comparación **en tiempo constante**: comparar con `===`
+termina apenas encuentra una diferencia, así que cuánto tarda en decir que no
+cuenta cuántos caracteres acertó, y con suficientes intentos se adivina la
+firma de a un carácter por vez.
+
+**Y NI CON LA FIRMA BUENA SE LE CREE AL AVISO.** La firma prueba que el
+mensaje salió de Mercado Pago, no que lo que cuenta siga siendo cierto:
+reintentan el mismo aviso cada quince minutos durante horas, así que uno
+viejo puede llegar mucho después de que la persona se dio de baja. El aviso
+sólo dice QUÉ MIRAR; el estado se lee siempre preguntándole a Mercado Pago.
+
+**Dónde cae la duda.** Si Supabase no contesta o la tabla no se puede leer,
+la puerta **no se abre**: una puerta que se abre sola cuando se cae el
+portero no es una puerta. Y cualquier estado de Mercado Pago que no sea
+`authorized` —incluso uno que inventen mañana— cuenta como «no al día».
+
+**La salida de emergencia:** la variable `ENTRAN_SIEMPRE` (correos separados
+por coma) deja entrar sin mirar la tabla. Va en Vercel y no en la base porque
+es la única manera de que, si la base se cae o la tabla se borra por error,
+el dueño pueda entrar a arreglarla.
+
+**El banco de pruebas pasó de 404 a 451.** `pruebas/la_puerta.test.mjs` (47)
+es el archivo más importante del banco: un error en la búsqueda se ve, uno en
+la puerta no. Si queda abierta, el sitio funciona perfecto y entran todos
+gratis; si queda cerrada de más, alguien que pagó escribe enojado una semana
+después. Las dos fallas son silenciosas y las dos cuestan plata. Se prueba el
+camino completo contra los servidores de mentira —a los que hubo que
+enseñarles a contestar `/auth/v1/*`— y no un simulacro de la puerta.
+
+**Un error propio que casi pasa:** `señalConTiempo` devuelve la señal sola, no
+un objeto `{señal, listo}`. Escrito mal, TODA llamada a Supabase Auth tiraba
+una excepción y la puerta contestaba 503 siempre. Lo encontraron los tests al
+primer intento, que es exactamente para lo que están.
