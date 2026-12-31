@@ -25,7 +25,7 @@ import { readFileSync } from "node:fs";
 
 const leer = (ruta) => readFileSync(new URL(`../${ruta}`, import.meta.url), "utf8");
 const config = leer("next.config.js");
-const pagina = leer("app/page.js");
+const pagina = leer("app/buscador.js");
 
 describe("las cabeceras de seguridad que faltaban", () => {
   test("Cross-Origin-Opener-Policy aísla la ventana de quien la abrió", () => {

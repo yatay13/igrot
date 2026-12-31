@@ -36,7 +36,7 @@ import { dirname, join } from "node:path";
 const aquí = dirname(fileURLToPath(import.meta.url));
 const leer = (...p) => readFileSync(join(aquí, "..", ...p), "utf8");
 
-const pagina = leer("app", "page.js");
+const pagina = leer("app", "buscador.js");
 const css = leer("app", "globals.css");
 
 describe("el buscador es una región con nombre", () => {
