@@ -4445,3 +4445,85 @@ Medido, no estimado:
 
 **Los dos últimos no son deuda, son una decisión.** No se les inventa ni la
 fecha ni el número: una carta sin fecha se nota, una con fecha inventada no.
+
+---
+
+## 36. La auditoría de accesibilidad con axe-core (31/12/2026)
+
+Hasta hoy la accesibilidad se revisaba leyendo el código y con las pruebas de
+`pruebas/pagina_accesible.test.mjs`, que miran el texto de los archivos. Eso
+alcanza para lo que uno ya sabe que tiene que mirar, y no alcanza para lo que
+no. Así que esta vez se midió el sitio **andando**, con la herramienta que usa
+todo el mundo para esto: **axe-core**, la misma que está detrás de las
+extensiones de accesibilidad de Chrome.
+
+### Cómo se hizo
+
+Se levantó un navegador de verdad (Playwright + Chromium), se cargó cada página
+del sitio en vivo, se le inyectó axe-core y se le pidió el informe. Seis
+páginas: la portada, una búsqueda con resultados, la pantalla de entrada,
+privacidad, términos y la de «no existe».
+
+### Lo que apareció
+
+**1. El enlace de salto no llevaba a ningún lado (en 4 de las 6 páginas).**
+
+Arriba de todo, invisible hasta que apretás Tab, hay un enlace que dice «Saltar
+al contenido». Es para quien navega con el teclado: en vez de pasar por todo el
+encabezado tecla por tecla, aprieta Tab una vez, Enter, y cae en el contenido.
+
+El enlace vive en `app/layout.js`, o sea que **sale en todas las páginas**. Pero
+apuntaba a `#resultados`, y ese `id` existía solamente en `app/buscador.js`. En
+privacidad, en términos, en la pantalla de entrada y en la de «no existe», el
+enlace apuntaba a un ancla inexistente: apretarlo no hacía nada.
+
+Arreglo: el ancla pasó a llamarse `#principal`, y las **seis** páginas le
+pusieron `id="principal"` a su `<main>`. Un nombre genérico para un enlace
+genérico; el nombre viejo describía una sola página.
+
+**2. El título del encabezado se llamaba de otra manera de la que se ve.**
+
+El título «אגרות קודש / Buscador de las cartas del Rebe de Lubavitch» es, en las
+páginas de resultados, un enlace al inicio. Tenía `aria-label="Volver al
+inicio"`, con buena intención: explicar a dónde lleva.
+
+El problema es que eso rompe el criterio **2.5.3 de la WCAG**. El nombre
+accesible de un control tiene que **contener** el texto que se ve. Acá se ve una
+cosa y el nombre decía otra, así que alguien que maneja la computadora por voz y
+dice «hacé clic en Igrot Kodesh» —que es lo que está leyendo en la pantalla— no
+encontraba nada. axe-core lo marcó como **serious**, el segundo nivel más grave.
+
+Arreglo: se sacó el atributo. Sin él, el nombre accesible pasa a ser el texto
+visible, que es exactamente lo que hace falta. Que además lleve al inicio no se
+pierde: al lado hay un botón «Inicio» que lo dice con todas las letras.
+
+**3. Faltaba el `<main>` en algunas páginas** (regla `region`). Se resolvió solo
+con el arreglo 1, porque poner el `id` obligó a revisar que cada página tuviera
+su `<main>`.
+
+### La lección del día: las pruebas no compilan
+
+Al arreglar el punto 2 se metió un comentario `{/* ... */}` adentro de una rama
+de ternario de JSX. Una rama de ternario admite **una sola expresión**, así que
+el archivo dejó de compilar.
+
+**Y las 496 pruebas siguieron pasando en verde.** Porque leen los archivos como
+texto —con `readFileSync`— y nunca los compilan. El sitio entero se habría caído
+en el despliegue con todas las pruebas felices.
+
+**Regla nueva, entonces: después de tocar cualquier archivo con JSX hay que
+correr `npx next build` además de `npm test`.** Las pruebas dicen si la lógica
+está bien; el build dice si el archivo existe como código. Son dos preguntas
+distintas y hacen falta las dos.
+
+(Para correr el build en el contenedor hay que parchear `app/layout.js` y sacarle
+las fuentes de Google, porque `fonts.googleapis.com` está bloqueado. El original
+se guarda en `/tmp/layout.original.js` y **se restaura antes de subir**. Se
+verifica con `grep -c "next/font/google" app/layout.js`, que tiene que dar 1.)
+
+### Archivos tocados
+
+`app/layout.js`, `app/buscador.js`, `app/not-found.js`, `app/entrar/page.js`,
+`app/privacidad/page.js`, `app/terminos/page.js`, `app/tareas/page.js` y
+`pruebas/pagina_accesible.test.mjs` (dos describes nuevos: que las seis páginas
+tengan el ancla del salto, y que el título no se renombre).
