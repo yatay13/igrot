@@ -4153,3 +4153,128 @@ bien. Queda anotado para que a nadie se le ocurra completarlas.
 Respaldos en `respaldo_yom_2026_12_31` (las 21 como estaban) y la lista
 numerada de las 79 en `revisar_yom_2026_12_31`. El procedimiento y el deshacer,
 en `sql/dia_de_semana_segunda_vuelta.sql`.
+
+---
+
+## 29. EL DÍA QUE SE CERRÓ LA PUERTA DE SERVICIO (31/12, tarde)
+
+Tres cosas, y las tres salieron de leer código viejo con ojos nuevos.
+
+### 29.1 El muro de pago tenía una puerta de servicio abierta
+
+`sql/cerrar_las_funciones_de_escritura.sql` se escribió el 25/12 y listaba
+**tres** funciones `security definer` a las que había que quitarles el permiso
+de ejecución. `anotar_suscripcion` nació después, el 31/12 a la mañana, junto
+con el muro — así que nunca entró en esa lista.
+
+Esa función es **la que decide quién puede entrar al sitio** cuando el cobro
+esté prendido. Mientras `anon` pudiera ejecutarla, alguien con la clave
+pública podía marcarse a sí mismo —o a cualquiera— como suscripto al día, sin
+pasar por Mercado Pago. El muro se habría subido con una puerta de servicio
+abierta desde el primer día.
+
+Ahora son cuatro y no tres.
+
+### 29.2 El permiso no venía de `anon`: venía de `PUBLIC`
+
+Al correr la revocación, el control final falló: tres de las cuatro funciones
+seguían abiertas. El motivo es una trampa clásica de Postgres y conviene que
+quede escrita: **`CREATE FUNCTION` le da `EXECUTE` a `PUBLIC` por defecto**.
+Revocarle a `anon` y a `authenticated` no sirve de nada mientras `PUBLIC` lo
+tenga, porque lo heredan igual.
+
+```
+anotar_suscripcion        =X/postgres | anon=X | authenticated=X | ...
+                          ↑ eso es PUBLIC
+```
+
+El orden correcto, y el que quedó en el archivo:
+
+1. `grant execute ... to service_role` — explícito, porque revocarle a
+   `PUBLIC` también se lo sacaría a `service_role` si sólo lo tenía por ahí;
+2. `revoke execute ... from public, anon, authenticated`.
+
+Comprobado después, función por función: `anon` no, `authenticated` no,
+`service_role` sí.
+
+### 29.3 Y antes de cerrar, la prueba que no se puede saltear
+
+`SUPABASE_KEY_ESCRITURA` quedó puesta en Vercel con la clave secreta de
+Supabase (de Supabase a Vercel por el portapapeles, sin pasar por ningún
+lado). **Antes** de revocar nada se tradujo una carta al francés y se verificó
+en la base que la fila se hubiera guardado. **Después** de revocar se tradujo
+la misma al portugués y se verificó otra vez. Las dos se guardaron: el sitio
+escribe con la clave fuerte y `anon` ya no puede.
+
+El orden importa. Revocar primero y probar después deja el sitio sin poder
+guardar nada y sin saber por qué.
+
+---
+
+## 30. EL AGUJERO DEL BLINDAJE: la fecha a medias (31/12, tarde)
+
+Esto apareció de casualidad, traduciendo una carta para probar otra cosa.
+
+`datosParaElPedido` —el blindaje que le pasa al modelo la fecha ya verificada—
+era **todo o nada**: exigía día, mes **y** año. Si faltaba uno solo de los
+tres, no decía **nada**, y el modelo traducía como si la base no supiera nada.
+
+Son **376 cartas** con el día o el mes comprobados que traducían a ciegas.
+
+### Cómo se vio
+
+La carta `igrot_1 ...::00004` dice en el encabezado `כ"ח טבת תרפ"ט` —28 de
+Tevet— y en la base tiene **día 28 y mes Tevet, con el año en blanco**.
+
+| idioma | qué salió | |
+|---|---|---|
+| francés | «28 Tevet 5689» | bien |
+| portugués | «25 de Tevet» | **mal** |
+
+El mismo texto, el mismo pedido, dos resultados. El modelo leyó mal el numeral
+hebreo —en hebreo el día va con letras, y `כ"ח` mal leído es otro número sin
+que nada se vea roto— y **no tenía con qué contrastarlo**. La base sabía que
+era 28. Nadie se lo dijo.
+
+### Y los controles no lo cazaron
+
+`revisarTraduccion` comparaba mes, año hebreo y año gregoriano. **No comparaba
+el día del mes**, que es justo lo más fácil de leer mal. Los tres controles
+pasaron, porque el mes y el año estaban bien.
+
+### Los dos arreglos
+
+**Uno.** El aviso se arma con las partes que haya, y además **nombra lo que no
+está verificado**, para que el silencio sobre el año no se lea como permiso
+para inventarlo:
+
+> DE LA FECHA DE ESTA CARTA YA ESTÁ VERIFICADO: el día es 28, el mes es Tevet.
+> Usá eso aunque el encabezado del original se lea distinto… el año no está
+> verificado: copialo tal como esté escrito, y si no se entiende dejalo en
+> hebreo entre corchetes en vez de deducirlo.
+
+**Dos.** Control del día: se busca un número de una o dos cifras pegado antes
+del nombre del mes, con lo que haya en el medio en cada idioma («28 de Tevet»,
+«le 28 Tevet», «28. Tevet»). Un año de cuatro cifras no entra, así que 5689 no
+se confunde nunca con un día.
+
+### Verificado en vivo
+
+Borrada la traducción mala y repetida: salió **«28 de Tevete»**, y el año que
+no pudo leer lo dejó en hebreo entre corchetes `[טרפ"]` en vez de inventarlo.
+11 pruebas nuevas, banco en **473**.
+
+### La trampa al probar, para la próxima
+
+`/api/traducir` **devuelve la traducción guardada si ya existe**
+(`deLaBase: true`) sin llamar a Gemini. Probando un cambio del pedido se
+recibe la vieja, idéntica, y parece que el código nuevo no corre. Hay que
+**borrar la fila primero**. Me costó un rato creer que el arreglo funcionaba.
+
+### De paso: no hay traducciones cortadas
+
+Sumando todos los tramos contra el largo del hebreo: el castellano sale 1,76
+veces más largo (lo normal), el francés 2,19 y el portugués 2,17. **Cero**
+por debajo del umbral. El primer intento del detector marcó dos, pero
+comparaba el tramo 1 contra la carta entera — era el detector el que estaba
+mal, no las traducciones.

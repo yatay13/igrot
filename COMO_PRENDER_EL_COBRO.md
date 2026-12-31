@@ -18,8 +18,18 @@ una variable.
   que hace falta para que ande la entrada con Google.
 - ✅ **Todo el código**, probado y publicado: cuentas, el muro, la pantalla de
   entrada, Mercado Pago y la verificación de la firma de sus avisos.
+- ✅ **El proyecto de Google Cloud** («Igrot Kodesh») creado, con la pantalla
+  de consentimiento completa: nombre, tu correo de contacto y acceso para
+  cualquiera con cuenta de Google. **(31/12)**
+- ✅ **`SUPABASE_KEY_ESCRITURA` puesta en Vercel** y comprobada: el sitio
+  escribe con la clave fuerte. **(31/12)**
+- ✅ **Cerrada la puerta de servicio del muro de pago.** La función que anota
+  los pagos —`anotar_suscripcion`, la que decide quién entra— podía
+  ejecutarla cualquiera con la clave pública: alguien podía darse de alta como
+  suscripto sin pasar por Mercado Pago. Ya no. **(31/12)**
 
-Te quedan **tres pasos**, y sólo porque necesitan tus claves o tu plata.
+Te quedan **una casilla y dos pasos**, y sólo porque necesitan tu firma,
+tus claves o tu plata.
 
 ---
 
@@ -38,21 +48,31 @@ arreglarlo, el único que puede entrar sos vos.
 
 ### Opción A — Google (recomendada)
 
-1. Entrá a **console.cloud.google.com** → creá un proyecto (nombre:
-   «Igrot Kodesh»).
-2. **APIs y servicios** → **Pantalla de consentimiento de OAuth** → tipo
-   **Externo** → poné nombre y tu correo → guardá.
-3. **Credenciales** → **Crear credenciales** → **ID de cliente de OAuth** →
-   tipo **Aplicación web**.
-4. En **URI de redireccionamiento autorizados** pegá exactamente esto:
+**Ya está casi todo hecho.** El proyecto de Google Cloud existe y la pantalla
+de consentimiento está completa. Falta esto, que no lo puedo hacer yo porque
+es un acuerdo legal a tu nombre:
+
+1. Entrá a **console.cloud.google.com**, arriba elegí el proyecto
+   **«Igrot Kodesh»**, y andá a **Google Auth Platform**.
+2. Tildá **«Acepto la Política de Datos del Usuario de los Servicios de las
+   APIs de Google»** y dale a **Continuar** → **Crear**.
+3. Avisame y yo sigo: creo las credenciales con la dirección de vuelta
+   correcta y las pego en Supabase. No me las mandes por chat.
+
+Si preferís hacerlo entero vos, es esto:
+
+1. **Clientes** → **Crear cliente** → tipo **Aplicación web**.
+2. En **URI de redireccionamiento autorizados** pegá exactamente esto:
 
    ```
    https://dsolvmsqnigirwgzpkhn.supabase.co/auth/v1/callback
    ```
 
-5. Te va a dar un **ID de cliente** y un **secreto**. Copialos.
-6. Andá a Supabase → **Authentication** → **Sign In / Providers** → **Google**
+3. Te va a dar un **ID de cliente** y un **secreto**.
+4. Andá a Supabase → **Authentication** → **Sign In / Providers** → **Google**
    → prendelo, pegá los dos valores y guardá.
+5. Volvé a Google Auth Platform → **Público** → **Publicar app**. Si no la
+   publicás, sólo entran las cuentas que agregues a mano como «de prueba».
 
 Listo. El botón «Entrar con Google» ya está en la pantalla de entrada.
 
@@ -93,14 +113,17 @@ Variables**. Agregá estas en **Production**:
 | `MP_ACCESS_TOKEN` | el Access Token de Mercado Pago |
 | `MP_FIRMA_SECRETA` | la firma secreta del webhook |
 | `PRECIO_MENSUAL` | cuánto sale por mes, en números (ej. `3500`) |
-| `MONEDA` | `ARS` |
-| `TITULO_SUSCRIPCION` | lo que ve la gente en Mercado Pago (hasta 60 letras) |
+| `MONEDA` | `ARS` (si no la ponés, ya usa ARS sola) |
+| `TITULO_SUSCRIPCION` | lo que ve la gente en Mercado Pago (hasta 60 letras). Si no la ponés, dice «Igrot Kodesh — acceso mensual» |
 | `ENTRAN_SIEMPRE` | tu correo, para entrar siempre aunque algo falle |
 
 **Todavía NO agregues `EXIGIR_SUSCRIPCION`.**
 
 Después: **Deployments** → el último → los tres puntitos → **Redeploy**. En
 Vercel una variable recién existe después de redesplegar.
+
+> **El precio lo tenés que decidir vos**, así que `PRECIO_MENSUAL` es la única
+> de esa lista que no es una clave y aun así no puedo poner yo.
 
 ### 3b. Probar con el sitio todavía abierto
 
