@@ -1,0 +1,153 @@
+-- =============================================================================
+--  EL DÍA DE LA SEMANA LEÍDO COMO DÍA DEL MES — SEGUNDA VUELTA
+--  ---------------------------------------------------------------------------
+--  POR QUÉ HAY UNA SEGUNDA VUELTA.
+--
+--  En la primera (sql/arreglos_del_31_12.sql) se arreglaron 7 cartas donde el
+--  encabezado decía «יום ד' ט"ז אייר» —miércoles 16 de Iyar— y la base había
+--  guardado el 4, que es el día de la SEMANA. El patrón que las encontró
+--  exigía un segundo numeral con comillas, y por eso acertaba casi siempre.
+--
+--  Quedó anotada una familia más ancha: cualquier encabezado con la palabra
+--  «יום» y un día ≤ 7. Son 79, y el patrón solo NO alcanza —de 13 leídas,
+--  sólo 2 estaban mal—, así que no se podía escribir a ciegas. La regla de la
+--  casa dice que entonces hay que leerlas a mano. Eso es lo que se hizo acá:
+--  LAS 79, una por una, contra su encabezado.
+--
+--  RESULTADO: 21 cartas tocadas, 58 que estaban bien.
+--
+--  Las 58 correctas lo eran por motivos que conviene conocer, porque son los
+--  que hacen que un detector automático se equivoque:
+--
+--    · «יום ו' לחדש אלול» NO es «viernes»: es «el día 6 del mes de Elul».
+--      La misma letra es día de la semana o día del mes según la frase.
+--    · «יום ג' ב' שבט» sí trae los dos: martes, 2 de Shevat. El bueno es el
+--      segundo.
+--    · «א' דר"ח אדר» es día 1 por la convención de la casa (ver la sección
+--      de Rosh Jodesh en ESTADO_DEL_PROYECTO.md).
+--    · Y en varias, la palabra «יום» aparece en el CUERPO de la carta
+--      —«su carta del martes»— y no en el encabezado.
+-- =============================================================================
+
+
+-- -----------------------------------------------------------------------------
+--  GRUPO 1 — EL DÍA SE PUEDE LEER, Y ESTABA MAL (10 cartas)
+--
+--  En todas, lo guardado era el día de la semana y el día del mes estaba
+--  escrito al lado o se deduce de la fecha que nombra el encabezado.
+--
+--    encabezado                        guardaba   es
+--    יום ו', ה' לחדש אדר שני              6        5
+--    יום ב' ט"ז לחדש תמוז                 2       16
+--    יום ה' י"ט לחדש תמוז                 5       19   (+ el mes, ver abajo)
+--    יום ב' ר"ח מנ"א                      2        1
+--    יום ג' בשבת ב' דחנוכה                3       26   (2º de Janucá = 26 Kislev)
+--    יום ה' ראש חודש ניסן                 5        1
+--    יום ב' דחג השבועות  (×3)             6        7   (2º de Shavuot = 7 Siván)
+--    יום ב' דראש השנה                     1        2   (2º de Rosh Hashaná)
+--
+--  LA CONFIRMACIÓN MÁS LINDA, y por un camino independiente: al recalcular
+--  la fecha gregoriana, las cuatro de festividad caen EXACTAMENTE sobre la
+--  festividad que nombra el encabezado —Janucá el 14/12/1971, Shavuot el
+--  17/5/1975, el 20/5/1972 y el 3/6/1968, Rosh Hashaná el 16/9/1966—. Si
+--  alguna lectura hubiera estado mal, la fecha habría caído en cualquier
+--  otro lado.
+-- -----------------------------------------------------------------------------
+
+
+-- -----------------------------------------------------------------------------
+--  GRUPO 2 — EL MES TAMBIÉN ESTABA MAL (2 cartas)
+--
+--  · Una dice «יום ה' י"ט לחדש תמוז» y la base tenía el mes en אב. Corregido
+--    a תמוז. (Esta carta no tiene año, así que no hay fecha que recalcular.)
+--
+--  · Otra dice «אור ליום א' דר"ח אדר הסמוך לניסן, ה'תשכ"ה» y la base tenía
+--    el mes en ניסן. «El Adar pegado a Nisán» es justamente la fórmula que
+--    se usa para desambiguar en año bisiesto, y 5725 ES bisiesto (verificado
+--    con heb_bisiesto): o sea אדר ב, no ניסן.
+--    La fecha pasó del 3/4/1965 al 5/3/1965, que es Rosh Jodesh Adar II de
+--    5725 — Purim de ese año cayó el 18/3, catorce días después, como tiene
+--    que ser.
+-- -----------------------------------------------------------------------------
+
+
+-- -----------------------------------------------------------------------------
+--  GRUPO 3 — NO HAY NINGÚN DÍA DEL MES EN EL ENCABEZADO (10 cartas)
+--
+--  Son las que dicen «יום ה' פ' תרומה» o «יום א' לסדר ושבתה הארץ»: el día de
+--  la semana y la parashá de esa semana, sin número de día. O sea que el día
+--  guardado era, otra vez, el de la semana, pero acá NO hay manera de sacar
+--  el día del mes del encabezado.
+--
+--  QUÉ SE HIZO, Y POR QUÉ: se les puso el día en blanco, y con él la fecha
+--  gregoriana. El mes y el año se conservan.
+--
+--  Es la misma decisión que se tomó el 25/12 con las 1.411 cartas sin año:
+--  NO SE LE INVENTA UN DÍA A UNA CARTA. Una fecha equivocada que se muestra
+--  como exacta es peor que una fecha que falta, porque la falta se ve y el
+--  error no: alguien la cita y queda citada mal para siempre. Con el mes y el
+--  año la carta sigue apareciendo en los filtros por año, que es lo que la
+--  gente usa.
+--
+--  (Se podría deducir el día contando la semana de la parashá en el
+--  calendario hebreo de ese año. Es posible, pero exige un calendario que la
+--  base no tiene y una verificación que no se puede hacer a ojo, así que
+--  queda anotado como pendiente y no se escribe.)
+-- -----------------------------------------------------------------------------
+
+
+-- -----------------------------------------------------------------------------
+--  LO QUE NO SE TOCÓ, Y POR QUÉ (7 cartas)
+--
+--  · 3 tienen el numeral del día roto por el OCR («יום א' + שבט», «יוס די
+--    טי+ טבת»): se ve que lo guardado es el día de la semana, pero el día
+--    del mes es ilegible. Saber que está mal no alcanza para escribir.
+--  · 2 no tienen encabezado: el texto arranca en medio de la carta o en una
+--    nota del editor.
+--  · 2 tienen un día guardado que no coincide ni con el de la semana ni con
+--    nada del encabezado, así que salió de otro lado y habría que rastrearlo.
+-- -----------------------------------------------------------------------------
+
+
+-- -----------------------------------------------------------------------------
+--  HALLAZGO DE PASO: LAS 17 CARTAS CON FECHA Y SIN DÍA — ESTÁN BIEN
+--
+--  Al controlar quedó a la vista que hay 17 cartas con fecha_gregoriana y con
+--  dia_hebreo en blanco, que a primera vista parece imposible. Se leyeron las
+--  17: TODAS dicen «ערב ראש השנה». El ingestor calculó bien la fecha —la
+--  víspera de Rosh Hashaná— y dejó el día en blanco porque el encabezado no
+--  trae ningún numeral.
+--
+--  NO HAY QUE «ARREGLARLAS» poniéndoles un día. El mes guardado es תשרי
+--  (porque así se nombra el año que empieza) pero la víspera de Rosh Hashaná
+--  es el 29 de Elul del año ANTERIOR: escribir dia_hebreo = 29 con mes תשרי
+--  haría que heb_a_gregoriana devuelva una fecha un mes más tarde y rompería
+--  las 17 fechas, que hoy están bien.
+-- -----------------------------------------------------------------------------
+
+
+-- =============================================================================
+--  CÓMO VOLVER ATRÁS
+-- =============================================================================
+--
+--   update cartas c
+--      set dia_hebreo      = b.dia_hebreo,
+--          mes_hebreo      = b.mes_hebreo,
+--          anio_hebreo     = b.anio_hebreo,
+--          fecha_gregoriana = b.fecha_gregoriana,
+--          anio_gregoriano  = b.anio_gregoriano
+--     from respaldo_yom_2026_12_31 b
+--    where b.id = c.id;
+--
+--  Las dos tablas de trabajo:
+--    revisar_yom_2026_12_31   las 79 candidatas, numeradas (la columna `n` es
+--                             la que usan los comentarios de arriba)
+--    respaldo_yom_2026_12_31  las 21 tocadas, como estaban antes
+--
+--  Para ver qué cambió:
+--
+--   select b.n, b.dia_hebreo as antes, c.dia_hebreo as ahora,
+--          b.mes_hebreo, c.mes_hebreo, b.fecha_gregoriana, c.fecha_gregoriana
+--     from respaldo_yom_2026_12_31 b join cartas c on c.id = b.id
+--    order by b.n;
+-- =============================================================================
