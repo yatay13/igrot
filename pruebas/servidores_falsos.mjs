@@ -44,6 +44,11 @@ export const guion = {
   // --- Supabase ---
   rpc: {},          // por nombre de función: guion.rpc.buscar_cartas = ...
   tablas: {},       // por nombre de tabla:   guion.tablas.cartas = ...
+  // Supabase Auth, que vive en /auth/v1/<lo que sea>. Se indexa por el
+  // último pedazo del camino: guion.auth.user = ..., guion.auth.otp = ...
+  // Hace falta desde que el sitio tiene cuentas: la puerta pregunta «¿de
+  // quién es este pase?» y eso es una llamada de verdad a Supabase.
+  auth: {},
   // --- Gemini ---
   modelos: null,            // la lista de modelos, de una sola vez
   modelosPorPagina: 0,      // >0 para que la lista venga paginada, como la real
@@ -57,6 +62,7 @@ export function limpiarGuion() {
   peticiones.length = 0;
   guion.rpc = {};
   guion.tablas = {};
+  guion.auth = {};
   guion.modelos = null;
   guion.modelosPorPagina = 0;
   guion.todosLosModelos = null;
@@ -135,6 +141,25 @@ export async function levantar() {
         });
       }
       return contestar(res, normalizar(h)({ nombre, cuerpo: JSON.parse(cuerpo || "{}"), url }));
+    }
+
+    const auth = url.pathname.match(/^\/auth\/v1\/([^/?]+)/);
+    if (auth) {
+      const que = decodeURIComponent(auth[1]);
+      const h = guion.auth[que];
+      // Sin guion, Supabase Auth contesta como contesta de verdad cuando el
+      // pase no sirve: 401 y el mensaje. Así el caso «no entró» es el que
+      // sale solo, sin que haya que escribirlo en cada test.
+      if (!h) {
+        return contestar(res, {
+          estado: 401,
+          cuerpo: { msg: "invalid claim: missing sub claim" },
+        });
+      }
+      return contestar(
+        res,
+        normalizar(h)({ que, url, req, cuerpo: cuerpo ? JSON.parse(cuerpo) : {} })
+      );
     }
 
     const tabla = url.pathname.match(/^\/rest\/v1\/([^/]+)$/);

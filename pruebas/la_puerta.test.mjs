@@ -1,0 +1,478 @@
+// =============================================================================
+//  LA PUERTA: QUIÉN ENTRA Y QUIÉN NO
+//
+//  POR QUÉ ESTE ARCHIVO ES EL MÁS IMPORTANTE DEL BANCO DE PRUEBAS
+//
+//  Un error en la búsqueda se ve: alguien busca algo y no aparece. Un error
+//  en la puerta NO SE VE. Si queda abierta, el sitio funciona perfecto y
+//  cualquiera entra gratis; si queda cerrada de más, alguien que pagó
+//  escribe enojado una semana después. Las dos fallas son silenciosas, y las
+//  dos cuestan plata.
+//
+//  Por eso acá se prueba el camino completo —ruta, puerta, galletitas,
+//  Supabase— contra los servidores de mentira, y no un simulacro de la
+//  puerta. Lo que se quiere probar es justamente lo que un simulacro
+//  reemplazaría.
+//
+//  LO QUE SE VIGILA, EN ORDEN DE GRAVEDAD:
+//
+//    1. Con el cobro prendido, SIN sesión no se pasa. Nunca.
+//    2. Con sesión pero sin pagar, tampoco. Y se distingue de lo anterior,
+//       porque mandar a pagar a quien ya paga es la peor manera de perderlo.
+//    3. Si Supabase no contesta, NO se abre. Una puerta que se abre sola
+//       cuando se cae el portero no es una puerta.
+//    4. La firma del aviso de Mercado Pago. Es lo único que separa un cobro
+//       real de un POST inventado por cualquiera.
+//    5. Las galletitas no las puede leer el javascript.
+// =============================================================================
+
+import { test, describe, before, after, beforeEach } from "node:test";
+import assert from "node:assert/strict";
+import { createHmac } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { dirname, join } from "node:path";
+
+import { levantar, guion, limpiarGuion } from "./servidores_falsos.mjs";
+
+const aquí = dirname(fileURLToPath(import.meta.url));
+const leer = (...p) => readFileSync(join(aquí, "..", ...p), "utf8");
+
+let cerrar;
+let laPuerta, estaAlDia, hayQuePagar, olvidarLasSesiones;
+let armarGalletita, galletita, galletitasDeLaSesion, galletitasVacias;
+let laFirmaEsBuena, armarLaPlantilla, partirLaFirma, comoQuedo;
+
+before(async () => {
+  cerrar = await levantar();
+  const puerta = await import("../app/lib/puerta.js");
+  const cuentas = await import("../app/lib/cuentas.js");
+  const subs = await import("../app/lib/suscripciones.js");
+  ({ laPuerta, estaAlDia, hayQuePagar } = puerta);
+  ({
+    olvidarLasSesiones,
+    armarGalletita,
+    galletita,
+    galletitasDeLaSesion,
+    galletitasVacias,
+  } = cuentas);
+  ({ laFirmaEsBuena, armarLaPlantilla, partirLaFirma, comoQuedo } = subs);
+});
+
+after(async () => {
+  await cerrar?.();
+});
+
+beforeEach(() => {
+  limpiarGuion();
+  olvidarLasSesiones();
+  process.env.EXIGIR_SUSCRIPCION = "si";
+  delete process.env.ENTRAN_SIEMPRE;
+});
+
+/** Un pedido como el que llega de verdad, con o sin galletita. */
+function pedido({ cookie = "", url = "https://igrot.vercel.app/api/buscar" } = {}) {
+  return new Request(url, {
+    method: "POST",
+    headers: cookie ? { cookie } : {},
+  });
+}
+
+/** El guion para «este pase es de fulano». */
+function elPaseEsDe(id, email) {
+  guion.auth.user = { cuerpo: { id, email } };
+}
+
+/** El guion para «fulano está al día hasta tal fecha». */
+function enLaTabla(filas) {
+  guion.tablas.suscripciones = { cuerpo: filas };
+}
+
+// ---------------------------------------------------------------------------
+
+describe("el cobro se puede apagar, y apagado no molesta a nadie", () => {
+  test("sin EXIGIR_SUSCRIPCION la puerta deja pasar", async () => {
+    process.env.EXIGIR_SUSCRIPCION = "";
+    assert.equal(hayQuePagar(), false);
+    assert.equal(await laPuerta(pedido()), null);
+  });
+
+  test("y con cualquier cosa que no sea «si», también", async () => {
+    // Importa: una variable mal escrita tiene que dejar el sitio ABIERTO,
+    // no cerrado. Un sitio que se cierra solo por un typo es una caída.
+    for (const v of ["no", "true", "1", "SI ", "sí"]) {
+      process.env.EXIGIR_SUSCRIPCION = v;
+      if (v === "SI ") continue; // esa sí cuenta: se recorta y se baja
+      assert.equal(hayQuePagar(), false, `«${v}» no tendría que cerrar el sitio`);
+    }
+  });
+
+  test("«si», «SI» y « Si » lo prenden", async () => {
+    for (const v of ["si", "SI", " Si "]) {
+      process.env.EXIGIR_SUSCRIPCION = v;
+      assert.equal(hayQuePagar(), true);
+    }
+  });
+});
+
+describe("con el cobro prendido", () => {
+  test("sin galletita: 401, y le dice a la página que hay que entrar", async () => {
+    const r = await laPuerta(pedido());
+    assert.ok(r, "la puerta dejó pasar a alguien sin sesión");
+    assert.equal(r.status, 401);
+    assert.equal((await r.json()).entrar, true);
+  });
+
+  test("con una galletita inventada: 401", async () => {
+    // El servidor de mentira contesta 401 cuando no hay guion, que es lo que
+    // hace Supabase de verdad con un pase que no sirve.
+    const r = await laPuerta(pedido({ cookie: "igrot_s=cualquier-cosa" }));
+    assert.equal(r.status, 401);
+  });
+
+  test("con sesión pero sin suscripción: 402, que es OTRA cosa que 401", async () => {
+    elPaseEsDe("11111111-1111-1111-1111-111111111111", "alguien@ejemplo.com");
+    enLaTabla([]);
+    const r = await laPuerta(pedido({ cookie: "igrot_s=un-pase" }));
+    assert.equal(r.status, 402);
+    assert.equal((await r.json()).suscribirse, true);
+  });
+
+  test("con la suscripción al día: pasa", async () => {
+    elPaseEsDe("22222222-2222-2222-2222-222222222222", "paga@ejemplo.com");
+    enLaTabla([{ estado: "al_dia", vence_el: "2099-01-01T00:00:00Z" }]);
+    assert.equal(await laPuerta(pedido({ cookie: "igrot_s=un-pase" })), null);
+  });
+
+  test("con la suscripción VENCIDA no pasa, aunque diga al_dia", async () => {
+    // Pasa de verdad: Mercado Pago deja de cobrar y el último estado que
+    // alcanzó a llegar sigue diciendo «autorizada». La fecha es la que manda.
+    elPaseEsDe("33333333-3333-3333-3333-333333333333", "vencio@ejemplo.com");
+    enLaTabla([{ estado: "al_dia", vence_el: "2020-01-01T00:00:00Z" }]);
+    const r = await laPuerta(pedido({ cookie: "igrot_s=un-pase" }));
+    assert.equal(r.status, 402);
+  });
+
+  test("sin fecha de vencimiento se deja pasar a quien ya pagó", async () => {
+    // Una suscripción sin fecha es una que Mercado Pago todavía no informó.
+    // Entre dejar afuera a alguien que pagó y darle unos días de más a
+    // alguien que no, se elige lo segundo.
+    elPaseEsDe("44444444-4444-4444-4444-444444444444", "sinfecha@ejemplo.com");
+    enLaTabla([{ estado: "al_dia", vence_el: null }]);
+    assert.equal(await laPuerta(pedido({ cookie: "igrot_s=un-pase" })), null);
+  });
+
+  test("un estado que no sea al_dia no abre nada", async () => {
+    elPaseEsDe("55555555-5555-5555-5555-555555555555", "x@ejemplo.com");
+    for (const estado of ["no_al_dia", "pausada", "", null]) {
+      enLaTabla([{ estado, vence_el: "2099-01-01T00:00:00Z" }]);
+      const r = await laPuerta(pedido({ cookie: "igrot_s=un-pase" }));
+      assert.equal(r?.status, 402, `«${estado}» no tendría que abrir`);
+    }
+  });
+});
+
+describe("cuando algo se cae, la puerta NO se abre sola", () => {
+  test("si Supabase no contesta quién es: 503, no «pase»", async () => {
+    guion.auth.user = { estado: 500, cuerpo: { msg: "se cayó" } };
+    const r = await laPuerta(pedido({ cookie: "igrot_s=un-pase" }));
+    // 500 de Supabase se lee como «este pase no sirve», así que es 401.
+    // Lo que importa es que NO sea `null`.
+    assert.ok(r, "la puerta se abrió con Supabase caído");
+    assert.ok([401, 503].includes(r.status));
+  });
+
+  test("si no se puede leer la tabla de suscripciones: 503, no «pase»", async () => {
+    elPaseEsDe("66666666-6666-6666-6666-666666666666", "y@ejemplo.com");
+    guion.tablas.suscripciones = { estado: 500, cuerpo: { message: "se cayó" } };
+    const r = await laPuerta(pedido({ cookie: "igrot_s=un-pase" }));
+    assert.ok(r, "la puerta se abrió con la tabla caída");
+    assert.equal(r.status, 503);
+  });
+});
+
+describe("la lista de los que entran siempre", () => {
+  test("el dueño entra aunque no haya tabla", async () => {
+    // Es la salida de emergencia: si la tabla se borra o la base falla,
+    // tiene que haber una manera de entrar a arreglarla.
+    process.env.ENTRAN_SIEMPRE = "dueño@ejemplo.com, otro@ejemplo.com";
+    assert.equal(
+      await estaAlDia({ id: "77777777-7777-7777-7777-777777777777", email: "DUEÑO@ejemplo.com" }),
+      true
+    );
+  });
+
+  test("y la lista no deja entrar a cualquiera", async () => {
+    process.env.ENTRAN_SIEMPRE = "dueño@ejemplo.com";
+    enLaTabla([]);
+    assert.equal(
+      await estaAlDia({ id: "88888888-8888-8888-8888-888888888888", email: "colado@ejemplo.com" }),
+      false
+    );
+  });
+
+  test("sin id de usuario no entra nadie", async () => {
+    process.env.ENTRAN_SIEMPRE = "dueño@ejemplo.com";
+    assert.equal(await estaAlDia({ email: "dueño@ejemplo.com" }), false);
+    assert.equal(await estaAlDia(null), false);
+  });
+});
+
+describe("las galletitas de la sesión", () => {
+  test("el javascript no las puede leer", async () => {
+    const g = armarGalletita("igrot_s", "un-pase", 3600);
+    assert.match(g, /HttpOnly/);
+  });
+
+  test("no viajan cuando el pedido lo dispara otro sitio", async () => {
+    assert.match(armarGalletita("igrot_s", "x", 3600), /SameSite=Lax/);
+  });
+
+  test("en el sitio de verdad van sólo por conexión cifrada", async () => {
+    const antes = process.env.NODE_ENV;
+    try {
+      process.env.NODE_ENV = "production";
+      assert.match(armarGalletita("igrot_s", "x", 3600), /Secure/);
+    } finally {
+      process.env.NODE_ENV = antes;
+    }
+  });
+
+  test("en desarrollo no llevan Secure, o nadie podría entrar en localhost", async () => {
+    const antes = process.env.NODE_ENV;
+    try {
+      process.env.NODE_ENV = "development";
+      assert.ok(!/Secure/.test(armarGalletita("igrot_s", "x", 3600)));
+    } finally {
+      process.env.NODE_ENV = antes;
+    }
+  });
+
+  test("salir las vacía de verdad (Max-Age=0)", async () => {
+    for (const g of galletitasVacias()) assert.match(g, /Max-Age=0/);
+  });
+
+  test("se leen del encabezado aunque haya otras al lado", () => {
+    const p = new Request("https://x/", {
+      headers: { cookie: "otra=1; igrot_s=el%20pase; igrot_r=refresco" },
+    });
+    assert.equal(galletita(p, "igrot_s"), "el pase");
+    assert.equal(galletita(p, "igrot_r"), "refresco");
+    assert.equal(galletita(p, "no_esta"), "");
+  });
+
+  test("el pase dura lo que diga Supabase y el refresco, un mes", () => {
+    const [sesion, refresco] = galletitasDeLaSesion({
+      access_token: "a",
+      refresh_token: "b",
+      expires_in: 900,
+    });
+    assert.match(sesion, /Max-Age=900/);
+    assert.match(refresco, /Max-Age=2592000/);
+  });
+});
+
+// ---------------------------------------------------------------------------
+//  LA FIRMA DEL AVISO DE MERCADO PAGO
+// ---------------------------------------------------------------------------
+
+describe("la firma del aviso de Mercado Pago", () => {
+  const SECRETO = "una-firma-secreta-de-prueba";
+
+  /** Firma como firma Mercado Pago, para poder probar que lo reconocemos. */
+  function firmarComoEllos({ dataId, pedidoId, ts }) {
+    const plantilla = armarLaPlantilla({ dataId, pedidoId, ts });
+    const v1 = createHmac("sha256", SECRETO).update(plantilla).digest("hex");
+    return `ts=${ts},v1=${v1}`;
+  }
+
+  test("la plantilla es la que dice la documentación", () => {
+    assert.equal(
+      armarLaPlantilla({ dataId: "123", pedidoId: "abc", ts: "1704908010" }),
+      "id:123;request-id:abc;ts:1704908010;"
+    );
+  });
+
+  test("el id va en minúscula", () => {
+    // La documentación lo dice con un ejemplo: ORD01JQ… pasa a ord01jq…
+    assert.match(
+      armarLaPlantilla({ dataId: "ORD01JQ4S4KY8", pedidoId: "a", ts: "1" }),
+      /^id:ord01jq4s4ky8;/
+    );
+  });
+
+  test("lo que no llega se SACA de la plantilla, no se deja vacío", () => {
+    assert.equal(armarLaPlantilla({ dataId: "", pedidoId: "abc", ts: "9" }), "request-id:abc;ts:9;");
+    assert.equal(armarLaPlantilla({ dataId: "7", pedidoId: "", ts: "9" }), "id:7;ts:9;");
+  });
+
+  test("la cabecera se parte bien, con espacios o sin ellos", () => {
+    assert.deepEqual(partirLaFirma("ts=123,v1=abc"), { ts: "123", v1: "abc" });
+    assert.deepEqual(partirLaFirma(" ts=123 , v1=abc "), { ts: "123", v1: "abc" });
+    assert.deepEqual(partirLaFirma("basura"), { ts: "", v1: "" });
+  });
+
+  test("una firma de verdad se reconoce", () => {
+    const cabecera = firmarComoEllos({ dataId: "999", pedidoId: "req-1", ts: "1700000000" });
+    assert.equal(
+      laFirmaEsBuena({
+        cabeceraFirma: cabecera,
+        pedidoId: "req-1",
+        dataId: "999",
+        secreto: SECRETO,
+      }),
+      true
+    );
+  });
+
+  test("una firma inventada NO se reconoce", () => {
+    assert.equal(
+      laFirmaEsBuena({
+        cabeceraFirma: "ts=1700000000,v1=" + "0".repeat(64),
+        pedidoId: "req-1",
+        dataId: "999",
+        secreto: SECRETO,
+      }),
+      false
+    );
+  });
+
+  test("con el secreto equivocado tampoco", () => {
+    const cabecera = firmarComoEllos({ dataId: "999", pedidoId: "req-1", ts: "1700000000" });
+    assert.equal(
+      laFirmaEsBuena({
+        cabeceraFirma: cabecera,
+        pedidoId: "req-1",
+        dataId: "999",
+        secreto: "otro-secreto",
+      }),
+      false
+    );
+  });
+
+  test("si cambia UN dato del aviso, la firma deja de valer", () => {
+    // Es lo que impide que alguien agarre un aviso real y le cambie el id
+    // por el de otra suscripción.
+    const cabecera = firmarComoEllos({ dataId: "999", pedidoId: "req-1", ts: "1700000000" });
+    assert.equal(
+      laFirmaEsBuena({
+        cabeceraFirma: cabecera,
+        pedidoId: "req-1",
+        dataId: "1000",
+        secreto: SECRETO,
+      }),
+      false
+    );
+  });
+
+  test("sin secreto configurado NO se acepta nada", () => {
+    // El lado seguro: si falta la variable, no entra ningún aviso. Lo malo
+    // es enterarse tarde de un cobro; lo peor sería regalar el acceso.
+    const cabecera = firmarComoEllos({ dataId: "1", pedidoId: "r", ts: "1" });
+    assert.equal(
+      laFirmaEsBuena({ cabeceraFirma: cabecera, pedidoId: "r", dataId: "1", secreto: "" }),
+      false
+    );
+  });
+
+  test("una cabecera vacía o rota no explota, devuelve false", () => {
+    for (const c of ["", null, undefined, "ts=,v1=", "cualquier cosa"]) {
+      assert.equal(
+        laFirmaEsBuena({ cabeceraFirma: c, pedidoId: "r", dataId: "1", secreto: SECRETO }),
+        false
+      );
+    }
+  });
+});
+
+describe("cómo se traduce el estado de Mercado Pago", () => {
+  test("authorized es el único que abre la puerta", () => {
+    assert.equal(comoQuedo("authorized"), "al_dia");
+    assert.equal(comoQuedo("AUTHORIZED"), "al_dia");
+  });
+
+  test("todo lo demás cierra, incluso lo que no conocemos", () => {
+    // Si Mercado Pago agrega un estado nuevo mañana, cae del lado seguro.
+    for (const e of ["pending", "paused", "cancelled", "inventado", "", null, undefined]) {
+      assert.equal(comoQuedo(e), "no_al_dia", `«${e}» no tendría que abrir`);
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+//  EL CABLEADO: que la puerta esté puesta donde tiene que estar
+// ---------------------------------------------------------------------------
+
+describe("la puerta está puesta en todas las rutas que dan cartas", () => {
+  for (const ruta of ["buscar", "carta", "facetas", "traducir"]) {
+    test(`/api/${ruta} la llama`, () => {
+      const fuente = leer("app", "api", ruta, "route.js");
+      assert.match(fuente, /laPuerta/, `/api/${ruta} quedó abierta`);
+      assert.match(fuente, /const cerrada = await laPuerta\(pedido\);\s*\n\s*if \(cerrada\) return cerrada;/);
+    });
+  }
+
+  test("y la llama ANTES de tocar la base o a Gemini", () => {
+    for (const ruta of ["buscar", "traducir"]) {
+      const fuente = leer("app", "api", ruta, "route.js");
+      const puerta = fuente.indexOf("await laPuerta(pedido)");
+      const primerTrabajo = Math.min(
+        ...["await cuerpoJson", "await rpc(", "vectorDeConsulta("]
+          .map((x) => fuente.indexOf(x))
+          .filter((i) => i > 0)
+      );
+      assert.ok(puerta < primerTrabajo, `en /api/${ruta} la puerta quedó después del trabajo`);
+    }
+  });
+
+  test("/api/facetas no se sirve cacheada, que saltearía la puerta", () => {
+    // Una respuesta guardada por Next NO vuelve a ejecutar el control: se le
+    // serviría igual a quien no pasó. Es la misma trampa del caché de la
+    // base del 25/12.
+    const fuente = leer("app", "api", "facetas", "route.js");
+    assert.ok(!/export const revalidate/.test(fuente));
+    assert.match(fuente, /export const dynamic = "force-dynamic"/);
+  });
+
+  test("el aviso de Mercado Pago NO pide sesión, que si no no entraría nunca", () => {
+    const fuente = leer("app", "api", "suscripcion", "aviso", "route.js");
+    assert.ok(!/laPuerta/.test(fuente));
+    assert.match(fuente, /laFirmaEsBuena/);
+  });
+
+  test("y no se cree lo que dice el aviso: le pregunta a Mercado Pago", () => {
+    const fuente = leer("app", "api", "suscripcion", "aviso", "route.js");
+    assert.match(fuente, /leerSuscripcion\(/);
+  });
+});
+
+describe("el portero de las páginas", () => {
+  const medio = leer("middleware.js");
+
+  test("deja abierta la pantalla de entrada", () => {
+    assert.match(medio, /"\/entrar"/);
+  });
+
+  test("y las rutas para entrar, o nadie podría", () => {
+    assert.match(medio, /"\/api\/entrada"/);
+  });
+
+  test("y el aviso de Mercado Pago, que lo manda un servidor y no trae galletitas", () => {
+    assert.match(medio, /"\/api\/suscripcion\/aviso"/);
+  });
+
+  test("sólo acepta volver a un camino de este sitio", () => {
+    // Sin esto, ?volver_a=https://otro-sitio convertiría la pantalla de
+    // entrada en un trampolín con la credibilidad de este dominio.
+    assert.match(medio, /nextUrl\.pathname\}\$\{pedido\.nextUrl\.search/);
+    const pagina = leer("app", "entrar", "page.js");
+    assert.match(pagina, /\/\^\\\/\(\?!\\\/\)\//);
+  });
+
+  test("con el cobro apagado no molesta a nadie", () => {
+    assert.match(medio, /EXIGIR_SUSCRIPCION/);
+    const i = medio.indexOf('process.env.EXIGIR_SUSCRIPCION');
+    assert.ok(i > 0, "el portero dejó de mirar la variable");
+    assert.match(medio.slice(i, i + 300), /NextResponse\.next\(\)/);
+  });
+});
