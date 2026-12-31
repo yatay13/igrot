@@ -4278,3 +4278,106 @@ veces más largo (lo normal), el francés 2,19 y el portugués 2,17. **Cero**
 por debajo del umbral. El primer intento del detector marcó dos, pero
 comparaba el tramo 1 contra la carta entera — era el detector el que estaba
 mal, no las traducciones.
+
+---
+
+## 31. ENTRAR CON GOOGLE, ANDANDO DE VERDAD (31/12, tarde)
+
+El muro necesitaba una manera de que entrara gente que no fuera Ariel. El
+correo de fábrica de Supabase manda **2 por hora y sólo a la casilla del
+dueño**, así que la salida era Google. Hoy quedó completo y comprobado.
+
+### Lo que se hizo
+
+1. Proyecto **«Igrot Kodesh»** (`igrot-kodesh`) en Google Cloud, nuevo, para
+   no tocar la configuración del proyecto del curso de historia.
+2. Pantalla de consentimiento: nombre, correo de asistencia, **usuarios
+   externos**, correo de contacto.
+3. Cliente OAuth **«Igrot Kodesh - entrar con Google»**, tipo aplicación web,
+   con la URI `https://dsolvmsqnigirwgzpkhn.supabase.co/auth/v1/callback`.
+4. ID y secreto pegados en **Supabase → Authentication → Providers → Google**,
+   que quedó **ENABLED**.
+5. **App publicada: «En producción».** Sin este paso sólo entran las cuentas
+   agregadas a mano como «de prueba», y el muro se habría prendido dejando
+   afuera a todo el mundo.
+
+**Verificado en vivo:** `/api/entrada/google` lleva a la pantalla real de
+Google, con `scope=email+profile` y la dirección de vuelta correcta. Si el ID
+de cliente estuviera mal, Google contestaría `Error 401: invalid_client`.
+
+### Dos trampas, anotadas para la próxima
+
+**La pestaña vieja.** Ariel tildó la casilla del acuerdo y apretó Crear, pero
+no se guardó: la pestaña llevaba horas abierta y el botón no hizo nada. La
+pantalla seguía diciendo «Aún no se configuró Google Auth Platform». Hubo que
+rearmar el formulario en una pestaña nueva. **Si algo del panel de Google no
+responde, lo primero es abrir una pestaña limpia.**
+
+**El dominio que no se borra.** Google agrega solo `…supabase.co` a los
+dominios autorizados, por la URI de redirección. Al cargar `igrot.vercel.app`
+se pisó, y hubo que devolverlo: **van los dos**.
+
+### Por qué no hace falta verificación
+
+Dos dominios, sin logotipo y con permisos básicos (email y perfil). Subir un
+logotipo obligaría a mandar la app a verificar, que tarda semanas.
+
+---
+
+## 32. LAS DOS PÁGINAS LEGALES (31/12)
+
+Para publicar la app, Google exige una política de privacidad y unas
+condiciones **públicas**. No existían. Se escribieron: `app/privacidad` y
+`app/terminos`.
+
+Pero el trámite es la excusa, no el motivo. Desde que el sitio guarda correos
+y cobra, hay datos de otras personas adentro, y la gente tiene derecho a saber
+qué se guarda antes de contratar nada.
+
+### La regla para mantenerlas
+
+**No se escribe ahí nada que no sea verdad en el código.** Cada afirmación se
+puede ir a verificar: las galletitas en `app/lib/cuentas.js`, la tabla de
+suscripciones en `sql/cuentas_y_suscripciones.sql`, y que no haya ningún
+rastreador se comprueba buscando «analytics» en `app/` y no encontrando nada
+(se comprobó: cero).
+
+Si algún día se agrega algo que toque datos de la gente, **se cambian esas
+páginas en el mismo cambio**. Una política vieja es peor que ninguna, porque
+afirma cosas que ya no son ciertas.
+
+### Lo más frágil, y por eso tiene pruebas
+
+Las dos están en la lista `ABIERTAS` del `middleware.js`. Si alguien las saca
+de ahí limpiando, el día que se prenda el cobro **Google deja de poder leer la
+política y el «entrar con Google» se cae solo**: sin error, sin aviso, y sin
+que nadie lo relacione con esto. Lo cuidan 15 pruebas en
+`pruebas/paginas_legales.test.mjs`, y el porqué quedó escrito al lado del
+código.
+
+Y sacando el trámite: una condición de servicio que hay que pagar para leer no
+es una condición, es una trampa.
+
+---
+
+## 33. LA CUOTA DEL MANTENIMIENTO, SEPARADA (31/12)
+
+Hasta hoy, vectorizar el corpus comía **la misma cuota de Gemini que las
+búsquedas de los visitantes**: mientras corría el mantenimiento, el sitio se
+quedaba sin búsqueda por significado.
+
+Se creó una segunda clave en AI Studio, **«Igrot mantenimiento»**, dentro del
+proyecto `igrot-kodesh` —que al ser otro proyecto tiene **su propia cuota
+gratuita**— y se puso en Vercel como `GEMINI_API_KEY_TAREAS`, que es la que ya
+leía `app/lib/guardias.js`. Los dos trabajos dejaron de pelearse el plato.
+
+### De paso, el estado real de los vectores
+
+**Cero cartas sin vector.** Lo que queda son **5.165 vectores viejos** (texto
+corregido después, o calculados con otro modelo y en otro espacio), 1.761
+resúmenes sin vector y 2.082 resúmenes cambiados. Unas tres horas.
+
+**Y una trampa que costó entender:** Chrome **duerme la pestaña de `/tareas`**
+cuando queda en segundo plano, y la vectorización se frena sin avisar. Pasó
+hoy a las 552 cartas. No se pierde nada —sigue desde donde iba— pero hay que
+dejar la pestaña a la vista o volver a apretar «Empezar» cada tanto.

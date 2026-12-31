@@ -28,64 +28,29 @@ una variable.
   ejecutarla cualquiera con la clave pública: alguien podía darse de alta como
   suscripto sin pasar por Mercado Pago. Ya no. **(31/12)**
 
-Te quedan **una casilla y dos pasos**, y sólo porque necesitan tu firma,
-tus claves o tu plata.
+Te quedan **dos pasos**, y sólo porque necesitan tus claves o tu plata.
 
 ---
 
-## Paso 1 — Cómo entra la gente
+## Paso 1 — Cómo entra la gente ✅ HECHO
 
-Hay que elegir uno de los dos. **Te recomiendo Google**, y te explico por qué:
+**Entrar con Google quedó andando el 31/12, completo y comprobado.** No tenés
+que hacer nada de este paso.
 
-| | Google | Código por correo |
-|---|---|---|
-| Qué hace la gente | un clic | abre el mail, copia 6 números, vuelve y los pega |
-| Qué tenés que montar | credenciales de Google, una vez | un servidor de correo, y pelear para siempre con la carpeta de spam |
-| Límite hoy | ninguno | **2 correos por hora, y sólo a tu dirección** |
+- Proyecto «Igrot Kodesh» en Google Cloud, con su pantalla de consentimiento.
+- Cliente OAuth creado, con la dirección de vuelta de Supabase.
+- ID y secreto pegados en Supabase: el proveedor Google está **ENABLED**.
+- La app está **en producción**, o sea abierta a cualquiera con cuenta de
+  Google. (Sin ese último paso sólo entrarían cuentas de prueba.)
+- Se escribieron la **política de privacidad** y las **condiciones del
+  servicio**, que Google exigía para publicarla. Están en
+  igrot.vercel.app/privacidad y /terminos, enlazadas desde el pie del sitio.
 
-Ese límite no es un error del sitio: es el correo de prueba de Supabase. Sin
-arreglarlo, el único que puede entrar sos vos.
+> **Leelas cuando puedas.** Las escribí describiendo exactamente lo que hace
+> el código, pero no soy abogado y son tu responsabilidad legal. Si algo no te
+> cierra, decime y lo cambiamos.
 
-### Opción A — Google (recomendada)
-
-**Ya está casi todo hecho.** El proyecto de Google Cloud existe y la pantalla
-de consentimiento está completa. Falta esto, que no lo puedo hacer yo porque
-es un acuerdo legal a tu nombre:
-
-1. Entrá a **console.cloud.google.com**, arriba elegí el proyecto
-   **«Igrot Kodesh»**, y andá a **Google Auth Platform**.
-2. Tildá **«Acepto la Política de Datos del Usuario de los Servicios de las
-   APIs de Google»** y dale a **Continuar** → **Crear**.
-3. Avisame y yo sigo: creo las credenciales con la dirección de vuelta
-   correcta y las pego en Supabase. No me las mandes por chat.
-
-Si preferís hacerlo entero vos, es esto:
-
-1. **Clientes** → **Crear cliente** → tipo **Aplicación web**.
-2. En **URI de redireccionamiento autorizados** pegá exactamente esto:
-
-   ```
-   https://dsolvmsqnigirwgzpkhn.supabase.co/auth/v1/callback
-   ```
-
-3. Te va a dar un **ID de cliente** y un **secreto**.
-4. Andá a Supabase → **Authentication** → **Sign In / Providers** → **Google**
-   → prendelo, pegá los dos valores y guardá.
-5. Volvé a Google Auth Platform → **Público** → **Publicar app**. Si no la
-   publicás, sólo entran las cuentas que agregues a mano como «de prueba».
-
-Listo. El botón «Entrar con Google» ya está en la pantalla de entrada.
-
-### Opción B — Código por correo
-
-1. Hacete una cuenta gratis en **Brevo** (brevo.com). Conviene sobre Resend
-   porque Brevo te deja usar tu propia dirección como remitente sin tener que
-   comprar un dominio.
-2. Verificá tu dirección como remitente y pedí los datos de **SMTP**.
-3. Supabase → **Authentication** → **Emails** → **SMTP Settings** → **Set up
-   SMTP** → pegá los datos y guardá.
-
----
+El código ya tiene el botón «Entrar con Google» primero y el correo abajo.
 
 ## Paso 2 — Mercado Pago
 
@@ -116,6 +81,8 @@ Variables**. Agregá estas en **Production**:
 | `MONEDA` | `ARS` (si no la ponés, ya usa ARS sola) |
 | `TITULO_SUSCRIPCION` | lo que ve la gente en Mercado Pago (hasta 60 letras). Si no la ponés, dice «Igrot Kodesh — acceso mensual» |
 | `ENTRAN_SIEMPRE` | tu correo, para entrar siempre aunque algo falle |
+
+(`SUPABASE_KEY_ESCRITURA` y `GEMINI_API_KEY_TAREAS` ya están puestas.)
 
 **Todavía NO agregues `EXIGIR_SUSCRIPCION`.**
 
