@@ -158,6 +158,37 @@ describe("los enlaces viejos no se rompen", () => {
   });
 });
 
+describe("buscar funciona aunque el javascript no haya cargado todavía", () => {
+  // Entre que la página se ve y que termina de despertarse pasa casi un
+  // segundo. Sin esto, quien apretaba Enter en ese rato perdía la búsqueda:
+  // el navegador mandaba el formulario a la misma dirección y no pasaba nada.
+  test("el formulario sabe solo adónde ir", () => {
+    const i = buscador.indexOf("<form");
+    const bloque = buscador.slice(i, i + 400);
+    assert.match(bloque, /action=\{RUTA_DE_RESULTADOS\}/);
+    assert.match(bloque, /method="get"/);
+  });
+
+  test("y la caja tiene nombre, que es lo que arma la dirección", () => {
+    const i = buscador.indexOf("<form");
+    const bloque = buscador.slice(i, i + 900);
+    assert.match(bloque, /name="q"/);
+  });
+
+  test("se llama «q», igual que en la dirección de siempre", () => {
+    // Si el nombre de la caja y el de la dirección se separan, el envío sin
+    // javascript lleva a una búsqueda vacía y nadie se entera.
+    assert.equal(aLaUrl({}, "shabat"), "?q=shabat");
+    assert.equal(desdeLaUrl("?q=shabat").consulta, "shabat");
+  });
+
+  test("con javascript puesto no se recarga nada", () => {
+    const i = buscador.indexOf("<form");
+    const bloque = buscador.slice(i, i + 700);
+    assert.match(bloque, /onSubmit=\{\(e\) => \{\s*e\.preventDefault\(\);/);
+  });
+});
+
 describe("el camino de vuelta al inicio", () => {
   test("en los resultados, el título es un enlace a /", () => {
     assert.match(buscador, /className="al-inicio" href="\/"/);
