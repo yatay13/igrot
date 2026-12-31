@@ -109,6 +109,12 @@ const FUNCIONES_QUE_ESCRIBEN = new Set([
   "guardar_chunks_de_carta",
   "guardar_resumen_de_carta",
   "guardar_traduccion",
+  // Esta la llama SOLAMENTE el aviso de Mercado Pago, y es la que decide
+  // quién puede entrar al sitio. Tiene que ir con la clave de escritura: si
+  // fuera con la de lectura, el día que se le quite a `anon` el permiso de
+  // ejecutarla —que es el plan— los cobros dejarían de anotarse y la gente
+  // que paga se quedaría afuera sin que nada avise.
+  "anotar_suscripcion",
 ]);
 
 /** Dónde está Supabase y con qué clave, revisado una sola vez.
