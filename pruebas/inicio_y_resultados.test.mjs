@@ -230,11 +230,24 @@ describe("los resultados no se indexan, pero sí se comparten", () => {
     assert.ok(!/\/buscar/.test(robots));
   });
 
-  test("el mapa del sitio sigue listando sólo la portada", () => {
+  test("el mapa del sitio NO lista los resultados", () => {
+    // Antes esto exigía que el mapa tuviera exactamente UNA dirección, y se
+    // rompió el 31/12 al sumar /privacidad y /terminos, que tienen que estar
+    // ahí para que Google pueda leerlas. El código estaba bien; la prueba
+    // medía de más.
+    //
+    // Lo que de verdad importa es lo de abajo: que `/buscar` no esté. Se arma
+    // con lo que escribe cada visitante, así que no son direcciones fijas que
+    // tenga sentido listar, y ya pide noindex por su cuenta.
     const mapa = leer("app", "sitemap.js");
-    const direcciones = mapa.match(/url:\s*"[^"]+"/g) || [];
-    assert.equal(direcciones.length, 1);
-    assert.match(direcciones[0], /igrot\.vercel\.app"/);
+    const direcciones = (mapa.match(/url:\s*"([^"]+)"/g) || []).map((x) =>
+      x.replace(/url:\s*"|"/g, "")
+    );
+    assert.ok(direcciones.includes("https://igrot.vercel.app"), "falta la portada");
+    assert.ok(
+      !direcciones.some((d) => d.includes("/buscar")),
+      "los resultados no van en el mapa del sitio"
+    );
   });
 });
 
