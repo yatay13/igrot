@@ -15,6 +15,7 @@ import {
   idDeCarta,
   mensajeParaAfuera,
   objeto, noEsDeAca, vieneDeOtroSitio} from "../../lib/guardias.js";
+import { laPuerta } from "../../lib/puerta.js";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -25,6 +26,10 @@ export async function POST(pedido) {
   // pedido lo disparó la página de otro sitio, no se atiende. Ver
   // `vieneDeOtroSitio` en guardias.js.
   if (vieneDeOtroSitio(pedido)) return noEsDeAca();
+
+  // La puerta antes que nada: traducir es lo más caro que hace el sitio.
+  const cerrada = await laPuerta(pedido);
+  if (cerrada) return cerrada;
 
   try {
     // EL TOPE DE TAMAÑO AHORA ESTÁ ANTES DE LEER, NO DESPUÉS.
