@@ -155,7 +155,17 @@ describe("revisarTraduccion", () => {
   });
 
   test("Adar, Adar I y Adar II no se pisan entre sí", () => {
-    const enAdarI = { ...DATOS, mes_hebreo: "אדר א", anio_hebreo: 5719, fecha_gregoriana: null };
+    // `dia_hebreo: 1` para que case con el «1 de Adar I» del ejemplo. Antes
+    // decía 6, heredado de DATOS, y no se notaba porque no había control del
+    // día: este test mira los meses, no los días, y con el día cruzado el
+    // control nuevo avisaba con toda razón.
+    const enAdarI = {
+      ...DATOS,
+      dia_hebreo: 1,
+      mes_hebreo: "אדר א",
+      anio_hebreo: 5719,
+      fecha_gregoriana: null,
+    };
     assert.deepEqual(
       servicios.revisarTraduccion("BH, 1 de Adar I de 5719.", enAdarI, 1),
       []
@@ -334,5 +344,111 @@ describe("el cableado sigue puesto", () => {
 
   test("el control se corre dentro del bucle de traducción", () => {
     assert.match(servicios, /revisarTraduccion\(salida, datos, parte\)/);
+  });
+});
+
+// =============================================================================
+//  LA FECHA A MEDIAS (31/12)
+//
+//  Hasta hoy `datosParaElPedido` era todo o nada: sin los tres datos —día,
+//  mes y año— no decía NADA, y el modelo traducía como si la base no supiera
+//  nada. Son 376 cartas del corpus con el día o el mes comprobados que
+//  traducían a ciegas.
+//
+//  Cómo apareció. Traduciendo una carta cuyo encabezado dice `כ"ח טבת תרפ"ט`
+//  —28 de Tevet— y que en la base tiene día 28 y mes Tevet con el año en
+//  blanco. Al francés salió «28 Tevet 5689»; al portugués, con el mismo
+//  texto, «25 de Tevet». La base sabía el día y nadie se lo dijo al modelo.
+//
+//  Y los dos controles que había —mes y año— dejaron pasar el error, porque
+//  el mes y el año estaban bien. Faltaba el del día.
+// =============================================================================
+describe("la fecha a medias", () => {
+
+  test("con día y mes pero sin año, igual avisa lo que sabe", () => {
+    const todo = servicios
+      .datosParaElPedido({ dia_hebreo: 28, mes_hebreo: "טבת" }, 1)
+      .join("\n");
+    assert.match(todo, /VERIFICADO/);
+    assert.match(todo, /el día es 28/);
+    assert.match(todo, /el mes es Tevet/i);
+  });
+
+  test("y dice cuál es el dato que NO está verificado", () => {
+    const todo = servicios
+      .datosParaElPedido({ dia_hebreo: 28, mes_hebreo: "טבת" }, 1)
+      .join("\n");
+    assert.match(todo, /el año no está verificado/i);
+    assert.match(todo, /corchetes/);
+  });
+
+  test("con mes y año pero sin día, también", () => {
+    const todo = servicios
+      .datosParaElPedido({ mes_hebreo: "טבת", anio_hebreo: 5689 }, 1)
+      .join("\n");
+    assert.match(todo, /el mes es Tevet/i);
+    assert.match(todo, /el año es 5689/);
+    assert.match(todo, /el día no está verificado/i);
+  });
+
+  test("con los tres sigue saliendo el aviso fuerte de siempre", () => {
+    const todo = servicios
+      .datosParaElPedido(
+        { dia_hebreo: 28, mes_hebreo: "טבת", anio_hebreo: 5689 },
+        1
+      )
+      .join("\n");
+    assert.match(todo, /LA FECHA DE ESTA CARTA YA ESTÁ VERIFICADA/);
+    assert.match(todo, /28 de Tevet de 5689/i);
+  });
+
+  test("sin ningún dato de fecha no inventa un aviso", () => {
+    assert.deepEqual(servicios.datosParaElPedido({ texto: "x" }, 1), []);
+  });
+
+  test("el control caza el día cambiado, que es el error real", () => {
+    const avisos = servicios.revisarTraduccion(
+      "Com a ajuda de Deus, 25 de Tevet\nRiga\n\nMeu prezado",
+      { dia_hebreo: 28, mes_hebreo: "טבת" },
+      1
+    );
+    assert.ok(
+      avisos.some((a) => /día 25/.test(a) && /28/.test(a)),
+      `no lo cazó: ${JSON.stringify(avisos)}`
+    );
+  });
+
+  test("y no se queja cuando el día está bien", () => {
+    const avisos = servicios.revisarTraduccion(
+      "Avec l'aide de Dieu, le 28 Tevet 5689\nRiga",
+      { dia_hebreo: 28, mes_hebreo: "טבת" },
+      1
+    );
+    assert.deepEqual(avisos, []);
+  });
+
+  test("el año de cuatro cifras no se confunde con un día", () => {
+    const avisos = servicios.revisarTraduccion(
+      "Con la ayuda de Dios, Tevet de 5689",
+      { dia_hebreo: 28, mes_hebreo: "טבת", anio_hebreo: 5689 },
+      1
+    );
+    assert.deepEqual(avisos, []);
+  });
+
+  test("si la traducción no pone el día, no se inventa un aviso", () => {
+    const avisos = servicios.revisarTraduccion(
+      "Con la ayuda de Dios, mes de Tevet\nRiga",
+      { dia_hebreo: 28, mes_hebreo: "טבת" },
+      1
+    );
+    assert.deepEqual(avisos, []);
+  });
+
+  test("el control del día sólo corre en el tramo 1", () => {
+    assert.deepEqual(
+      servicios.revisarTraduccion("25 de Tevet", { dia_hebreo: 28, mes_hebreo: "טבת" }, 3),
+      []
+    );
   });
 });
