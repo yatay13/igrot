@@ -373,17 +373,42 @@ let modeloDelCorpus = { sabido: false, valor: null };
 export function olvidarElModeloDelCorpus() {
   modeloDelCorpus = { sabido: false, valor: null };
 }
-async function cualModeloUsaElCorpus() {
+/** Qué modelo usa el corpus, para calcular los vectores nuevos con ESE.
+ *
+ *  UN FALLO AL PREGUNTAR NO SE APUNTA, y acá la diferencia es la más cara
+ *  del proyecto.
+ *
+ *  Lo que devuelve esto decide con qué modelo se calculan los vectores
+ *  nuevos. Si dice «no sé», se usa el orden que venga de Gemini, que puede
+ *  ser OTRO modelo — y los vectores de otro modelo caen en un espacio
+ *  distinto, donde las distancias con el resto del corpus no significan
+ *  nada. El corpus ya se partió en dos espacios una vez por esto mismo y
+ *  costó horas de recalcular.
+ *
+ *  Antes, el `catch` dejaba `valor = null` y acto seguido se apuntaba
+ *  `sabido: true`. O sea que un fallo pasajero de la base —un corte por
+ *  tiempo al arrancar una instancia— quedaba grabado como «este corpus no
+ *  tiene preferencia» para TODA LA VIDA de esa instancia de Vercel. Y una
+ *  instancia que vectoriza durante horas iba a escribir miles de vectores
+ *  con el modelo equivocado sin que nada avisara.
+ *
+ *  Ahora sólo se apunta cuando la base contestó de verdad. Si contestó y no
+ *  hay preferencia guardada, eso también es una respuesta y se apunta. Si no
+ *  se pudo preguntar, no se apunta nada y el próximo pedido vuelve a probar.
+ */
+export async function cualModeloUsaElCorpus() {
   if (modeloDelCorpus.sabido) return modeloDelCorpus.valor;
-  let valor = null;
   try {
     const r = await rpc("modelo_de_embeddings_del_corpus", {});
-    if (typeof r === "string" && r.trim()) valor = r.trim();
+    const valor = typeof r === "string" && r.trim() ? r.trim() : null;
+    // Sólo acá se apunta: la base contestó.
+    modeloDelCorpus = { sabido: true, valor };
+    return valor;
   } catch {
-    /* la base puede no tener todavía la función: se sigue sin preferencia */
+    // No se pudo preguntar (la base no contesta, o todavía no tiene la
+    // función). Se sigue sin preferencia por esta vez, pero NO se apunta.
+    return null;
   }
-  modeloDelCorpus = { sabido: true, valor };
-  return valor;
 }
 
 /** Igual que `vectorDeTexto`, pero además dice QUÉ modelo lo calculó. */
