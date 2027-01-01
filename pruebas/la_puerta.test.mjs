@@ -175,13 +175,46 @@ describe("con el cobro prendido", () => {
 });
 
 describe("cuando algo se cae, la puerta NO se abre sola", () => {
-  test("si Supabase no contesta quién es: 503, no «pase»", async () => {
+  test("si Supabase no contesta quién es: 503, y NO 401", async () => {
+    // Esta prueba era permisiva (aceptaba 401 o 503) y tapaba un defecto
+    // real, arreglado el 1/1. La diferencia NO es cosmética:
+    //
+    //   503 → «no se pudo verificar, probá de nuevo». La persona se queda
+    //         donde está.
+    //   401 → `siCerraronLaPuerta` en app/buscador.js la manda DERECHO a
+    //         /entrar, sacándola de la carta que estaba leyendo.
+    //
+    // O sea que con 401 un hipo de Supabase de dos segundos echaba de la
+    // página a alguien con la sesión abierta y la suscripción paga.
     guion.auth.user = { estado: 500, cuerpo: { msg: "se cayó" } };
     const r = await laPuerta(pedido({ cookie: "igrot_s=un-pase" }));
-    // 500 de Supabase se lee como «este pase no sirve», así que es 401.
-    // Lo que importa es que NO sea `null`.
     assert.ok(r, "la puerta se abrió con Supabase caído");
-    assert.ok([401, 503].includes(r.status));
+    assert.equal(r.status, 503, "un Supabase caído no puede echar a la gente a /entrar");
+  });
+
+  test("pero un pase que Supabase RECHAZA sí da 401", async () => {
+    // El otro lado de lo mismo: cuando Supabase contesta de verdad que el
+    // pase no sirve (401), mandar a entrar de nuevo es exactamente lo que
+    // corresponde. Sin esta prueba, «arreglar» lo de arriba devolviendo
+    // siempre 503 dejaría a la gente sin poder volver a entrar nunca.
+    guion.auth.user = { estado: 401, cuerpo: { msg: "invalid claim" } };
+    const r = await laPuerta(pedido({ cookie: "igrot_s=un-pase" }));
+    assert.equal(r?.status, 401);
+  });
+
+  test("una caída NO se apunta: cuando Supabase vuelve, la persona entra", async () => {
+    // El apunte de treinta segundos era lo que hacía durar el problema: una
+    // caída de dos segundos dejaba a la persona afuera medio minuto, porque
+    // el «no» quedaba guardado en memoria. Un «no sé» no se guarda.
+    guion.auth.user = { estado: 500, cuerpo: { msg: "se cayó" } };
+    const caido = await laPuerta(pedido({ cookie: "igrot_s=el-mismo-pase" }));
+    assert.equal(caido?.status, 503);
+
+    // Supabase vuelve. Mismo pase, sin tocar el apunte a propósito.
+    elPaseEsDe("99999999-9999-9999-9999-999999999999", "volvio@ejemplo.com");
+    enLaTabla([{ estado: "al_dia", vence_el: "2099-01-01T00:00:00Z" }]);
+    const despues = await laPuerta(pedido({ cookie: "igrot_s=el-mismo-pase" }));
+    assert.equal(despues, null, "la caída quedó apuntada y siguió echando a la persona");
   });
 
   test("si no se puede leer la tabla de suscripciones: 503, no «pase»", async () => {
