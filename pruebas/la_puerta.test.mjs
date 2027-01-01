@@ -706,6 +706,39 @@ describe("entrar con Google", () => {
     assert.match(leer("app", "globals.css"), /\.con-google\s*\{/);
   });
 
+  test("las rutas de mantenimiento pasan el portero, o /tareas no funciona", () => {
+    // `/tareas` estaba abierto pero las dos rutas que LLAMA no. Con el cobro
+    // prendido y sin sesión, apretar «Empezar» devolvía el 401 del portero, y
+    // app/tareas/page.js lee ese 401 como «la clave no sirve»: un mensaje que
+    // manda a buscar un problema de clave que no existe.
+    //
+    // Abrirlas no afloja nada: las dos se cuidan solas con CLAVE_DE_TAREAS.
+    const medio = leer("middleware.js");
+    for (const ruta of ["/tareas", "/api/vectorizar", "/api/resumir"]) {
+      assert.ok(
+        medio.includes(`"${ruta}"`),
+        `${ruta} no está en ABIERTAS y la página de tareas se va a romper`
+      );
+    }
+  });
+
+  test("y las rutas de mantenimiento siguen teniendo su propia cerradura", () => {
+    // El contrapeso de la prueba de arriba: si alguien las abre en el portero
+    // Y ADEMÁS les saca la clave, quedan abiertas de par en par.
+    for (const f of ["vectorizar", "resumir"]) {
+      const ruta = leer("app", "api", f, "route.js");
+      assert.match(ruta, /CLAVE_DE_TAREAS/, `${f} se quedó sin clave propia`);
+      assert.match(ruta, /vieneDeOtroSitio\(pedido\)/, `${f} acepta pedidos de otros sitios`);
+    }
+  });
+
+  test("y las que dan cartas NO están abiertas en el portero", () => {
+    const medio = leer("middleware.js");
+    for (const ruta of ["/api/buscar", "/api/carta", "/api/facetas", "/api/traducir"]) {
+      assert.ok(!medio.includes(`"${ruta}"`), `${ruta} quedó abierta en el portero`);
+    }
+  });
+
   test("el portero deja pasar las dos direcciones nuevas", () => {
     // Están debajo de /api/entrada y de /entrar, que ya estaban abiertas.
     const medio = leer("middleware.js");
