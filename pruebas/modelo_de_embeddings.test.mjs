@@ -22,10 +22,16 @@
 //  cuota se agota todos los días, volvía a pasar en cada tanda.
 // ===========================================================================
 
-import { test, describe, beforeEach, afterEach } from "node:test";
+import { test, describe, before, after, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 
-import { conElModeloDelCorpusAdelante, vectorYModelo } from "../app/lib/servicios.js";
+import {
+  conElModeloDelCorpusAdelante,
+  cualModeloUsaElCorpus,
+  olvidarElModeloDelCorpus,
+  vectorYModelo,
+} from "../app/lib/servicios.js";
+import { levantar, guion, limpiarGuion } from "./servidores_falsos.mjs";
 
 // ===========================================================================
 describe("elegir el modelo: se prefiere el que ya hizo el corpus", () => {
@@ -234,5 +240,67 @@ describe("cuando se agota la cuota NO se cambia de modelo", () => {
     const { modelo } = await vectorYModelo("probando", "clave-de-mentira", 1536);
     assert.equal(modelo, "gemini-embedding-2");
     assert.deepEqual(modelosPedidos(), ["gemini-embedding-2"]);
+  });
+});
+
+// ===========================================================================
+//  UN FALLO AL PREGUNTAR NO SE APUNTA (1/1/2027)
+//
+//  `cualModeloUsaElCorpus` le pregunta a la base con qué modelo está hecho el
+//  corpus, y la respuesta decide con cuál se calculan los vectores nuevos. La
+//  respuesta se apunta en memoria para no preguntar mil veces.
+//
+//  EL DEFECTO: se apuntaba TAMBIÉN cuando la pregunta fallaba. El `catch`
+//  dejaba el valor en nulo y después se guardaba `sabido: true`. O sea que un
+//  corte por tiempo al arrancar una instancia de Vercel quedaba grabado como
+//  «este corpus no tiene preferencia» para toda la vida de esa instancia. Y
+//  una instancia que vectoriza durante horas iba a escribir miles de vectores
+//  con el modelo que Gemini ofreciera primero.
+//
+//  Que es EXACTAMENTE la manera en que el corpus se partió en dos espacios la
+//  primera vez. Por eso esta prueba vive en este archivo y no en otro.
+// ===========================================================================
+
+describe("preguntar con qué modelo está hecho el corpus", () => {
+  let cerrarlo;
+  before(async () => {
+    cerrarlo = await levantar();
+  });
+  after(async () => {
+    await cerrarlo?.();
+  });
+  beforeEach(() => {
+    limpiarGuion();
+    olvidarElModeloDelCorpus();
+  });
+
+  test("si la base contesta, se usa y se apunta", async () => {
+    guion.rpc.modelo_de_embeddings_del_corpus = { cuerpo: "gemini-embedding-001" };
+    assert.equal(await cualModeloUsaElCorpus(), "gemini-embedding-001");
+
+    // Apuntado: si ahora la base dijera otra cosa, no se vuelve a preguntar.
+    guion.rpc.modelo_de_embeddings_del_corpus = { cuerpo: "otro-modelo" };
+    assert.equal(await cualModeloUsaElCorpus(), "gemini-embedding-001");
+  });
+
+  test("si la base contesta que no hay preferencia, eso también se apunta", async () => {
+    // Contestó. Que la respuesta sea «ninguno» no la hace menos respuesta.
+    guion.rpc.modelo_de_embeddings_del_corpus = { cuerpo: null };
+    assert.equal(await cualModeloUsaElCorpus(), null);
+  });
+
+  test("pero si NO se pudo preguntar, no se apunta nada", async () => {
+    // La base se cae.
+    guion.rpc.modelo_de_embeddings_del_corpus = { estado: 500, cuerpo: { message: "se cayó" } };
+    assert.equal(await cualModeloUsaElCorpus(), null, "esta vez se sigue sin preferencia");
+
+    // La base vuelve. Si el fallo se hubiera apuntado, esta instancia seguiría
+    // calculando vectores con el modelo equivocado para siempre.
+    guion.rpc.modelo_de_embeddings_del_corpus = { cuerpo: "gemini-embedding-001" };
+    assert.equal(
+      await cualModeloUsaElCorpus(),
+      "gemini-embedding-001",
+      "se apuntó un fallo: la instancia quedó vectorizando en el espacio equivocado"
+    );
   });
 });
