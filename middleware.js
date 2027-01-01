@@ -33,6 +33,18 @@ const ABIERTAS = [
   "/api/entrada", // pedir el código, canjearlo, salir, preguntar quién soy
   "/api/suscripcion/aviso", // el aviso de Mercado Pago: lo manda un servidor suyo
   "/tareas", // tiene su propia clave, y no muestra cartas
+  // Y LAS DOS RUTAS QUE LA PÁGINA DE TAREAS LLAMA. Sin esto, `/tareas` se
+  // abre pero no funciona: el día que se prenda el cobro, apretar «Empezar»
+  // sin la sesión abierta devolvería el 401 de ESTE portero, y la página lo
+  // lee como «la clave no sirve» (app/tareas/page.js mira `r.status === 401`).
+  // O sea: un mensaje que manda a buscar un problema de clave que no existe.
+  //
+  // Abrirlas acá no afloja nada, porque el portero nunca fue lo que las
+  // protegía. Las dos: no existen (404) si no está puesta `CLAVE_DE_TAREAS`,
+  // exigen esa clave en la cabecera `x-clave-de-tareas`, cortan si el pedido
+  // viene de otro sitio, y no devuelven ni una carta.
+  "/api/vectorizar",
+  "/api/resumir",
   "/api/version",
   "/robots.txt",
   "/sitemap.xml",
