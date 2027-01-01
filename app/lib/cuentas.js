@@ -177,7 +177,35 @@ export async function renovarSesion(refresco) {
   });
 }
 
-/** ¿De quién es este pase? Devuelve el usuario o null. */
+/** ¿De quién es este pase? Devuelve el usuario, o null si el pase no sirve.
+ *
+ *  «ESTE PASE NO SIRVE» Y «NO PUDE PREGUNTAR» NO SON LO MISMO, y acá la
+ *  diferencia se ve en la cara de la gente.
+ *
+ *  Antes esta función devolvía `null` en los dos casos. Y `null` viaja hasta
+ *  `laPuerta`, que contesta **401**. Y un 401, del lado de la pantalla, no
+ *  muestra un error: `siCerraronLaPuerta` en app/buscador.js manda la persona
+ *  derecho a `/entrar`.
+ *
+ *  O sea que un hipo de Supabase de dos segundos —un corte por tiempo, un 500
+ *  de ellos, la red— echaba de la página a alguien que estaba leyendo una
+ *  carta, con la sesión abierta y la suscripción paga. Y como el `null` se
+ *  apuntaba, seguía echándolo durante los treinta segundos siguientes, aunque
+ *  Supabase ya hubiera vuelto.
+ *
+ *  Ahora se separan:
+ *
+ *    - Supabase contestó 401 o 403 → el pase no sirve de verdad. Se apunta y
+ *      se devuelve `null`.
+ *    - Cualquier otra falla (sin respuesta, 500, 429) → se tira un error y NO
+ *      se apunta nada. Los tres que llaman a esta función ya lo esperan y
+ *      contestan 503 «no se pudo verificar la sesión», que es la verdad y no
+ *      echa a nadie.
+ *
+ *  Es la misma regla que se aplicó el 31/12 al aviso de Mercado Pago. Acá el
+ *  patrón se repite, así que conviene decirlo una vez y para siempre: **una
+ *  falla al preguntar nunca se convierte en una respuesta.**
+ */
 export async function dueñoDelPase(pase) {
   if (!pase) return null;
   const apunte = loApuntado(pase);
@@ -187,13 +215,24 @@ export async function dueñoDelPase(pase) {
     method: "GET",
     headers: { Authorization: `Bearer ${pase}` },
   });
-  const usuario = r.bien && r.cuerpo?.id ? { id: r.cuerpo.id, email: r.cuerpo.email } : null;
+
+  if (r.bien && r.cuerpo?.id) {
+    const usuario = { id: r.cuerpo.id, email: r.cuerpo.email };
+    apuntar(pase, usuario);
+    return usuario;
+  }
 
   // Un pase que NO sirve también se apunta, y a propósito: si no, alguien
   // puede golpear la puerta mil veces por segundo con un pase inventado y
   // cada golpe es una llamada a Supabase pagada por nosotros.
-  apuntar(pase, usuario);
-  return usuario;
+  if (r.estado === 401 || r.estado === 403) {
+    apuntar(pase, null);
+    return null;
+  }
+
+  const e = new Error(`no se pudo verificar el pase con Supabase (${r.estado || "sin respuesta"})`);
+  e.transitorio = true;
+  throw e;
 }
 
 // ---------------------------------------------------------------------------
