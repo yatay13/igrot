@@ -345,7 +345,25 @@ export function mensajeParaAfuera(e) {
     // La clave de las tareas también se tapa: es una clave de Gemini como
     // cualquier otra y no tiene por qué aparecer en un error ni en un registro.
     process.env.GEMINI_API_KEY_TAREAS,
-    process.env.SUPABASE_KEY
+    // LAS DOS CLAVES DE SUPABASE, NO UNA. Es la misma regla que ya está
+    // escrita en `falloDeSupabase` de servicios.js, y acá faltaba: esta
+    // función nació antes que `SUPABASE_KEY_ESCRITURA` y no se actualizó
+    // cuando la clave de escritura entró, el 31/12.
+    //
+    // No es un agujero abierto: la forma `sb_secret_…` ya la tapa una de las
+    // expresiones de FORMAS_DE_CLAVE, y servicios.js limpia por valor antes
+    // de tirar el error. Es el cinturón además de los tirantes, y vale la
+    // pena justamente por lo que dice el comentario de `limpiarMensaje`:
+    // tapar por valor exacto «no depende de que la clave tenga la forma que
+    // yo esperaba». Supabase ya cambió de formato una vez (de los JWT `eyJ…`
+    // a `sb_secret_…`) y el día que cambie otra vez, la red por forma deja
+    // de servir y ésta es la única que queda.
+    //
+    // Y de las dos, la de escritura es la que importa: es la que puede
+    // cambiar la base. Además ésta es la función cuyo texto ve el VISITANTE,
+    // no la que va sólo a los registros.
+    process.env.SUPABASE_KEY,
+    process.env.SUPABASE_KEY_ESCRITURA
   ).slice(
     0,
     300
