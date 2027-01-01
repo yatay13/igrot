@@ -4732,8 +4732,37 @@ corpus invisible para la búsqueda, y horas de recalcular para arreglarlo.
 Ahora sólo se apunta cuando la base contestó. Que conteste «ninguno» también
 es una respuesta y se apunta; que no se pueda preguntar, no.
 
+### 38.4 · Una clave que no estaba en la lista de las que se tapan
+
+`mensajeParaAfuera` es la función que arma el texto que **ve el visitante**
+cuando algo falla. Tapa por valor exacto las claves que conoce, y conocía
+tres: las dos de Gemini y la de LECTURA de Supabase. Faltaba
+`SUPABASE_KEY_ESCRITURA`, que entró el 31/12 y es la única que puede
+**cambiar** la base.
+
+**Y acá hay que ser honesto: esto no era un agujero abierto.** La forma
+`sb_secret_…` ya la tapa una de las expresiones de `FORMAS_DE_CLAVE`, y
+`servicios.js` limpia por valor antes de tirar el error —con un comentario que
+dice «LAS DOS CLAVES, NO UNA» y lo explica—. O sea que la clave estaba cubierta
+por dos redes distintas.
+
+Lo que había era una **inconsistencia con la regla que el propio proyecto se
+escribió**: la función de servicios la cumplía y la de guardias no, porque
+nació antes que la clave de escritura y nadie la actualizó.
+
+Vale arreglarlo igual, por lo que dice el comentario de `limpiarMensaje`: tapar
+por valor exacto «no depende de que la clave tenga la forma que yo esperaba».
+Supabase **ya cambió de formato una vez** —de los JWT `eyJ…` a `sb_secret_…`,
+que es justamente por qué la lista de formas tiene las dos—. El día que cambie
+otra vez, la red por forma deja de servir y la red por valor es la única que
+queda. Y de las dos claves, la que no puede quedar expuesta es la de escritura.
+
+La prueba nueva usa a propósito cuatro claves inventadas que **no tienen la
+forma de ninguna clave conocida** (nada de `AIza`, `eyJ` ni `sb_secret_`), para
+medir la red por VALOR y no la red por forma.
+
 ### El banco
 
-De 507 a **513 pruebas**. Y las tres veces se hizo lo mismo antes de dar nada
+De 507 a **514 pruebas**. Y las cuatro veces se hizo lo mismo antes de dar nada
 por bueno: **deshacer el arreglo a propósito y ver fallar la prueba.** Las
 tres fallaron donde tenían que fallar.
