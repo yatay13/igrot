@@ -4639,3 +4639,101 @@ de apretar «Commit changes» mientras GitHub todavía está subiendo). Se detec
 comparando archivo por archivo contra `origin/main`. Durante unos minutos
 `main` tuvo las pruebas nuevas con el código viejo, que es la combinación que
 pone todo en rojo — y está bien que lo haya puesto.
+
+---
+
+## 38. El mismo error, tres veces más: un fallo no es una respuesta (1/1/2027)
+
+Los dos agujeros del cobro de ayer (sección 37) tenían la misma forma:
+**confundir «no» con «no pude preguntar»**. Una vez es un descuido. Así que
+hoy se buscó ese patrón a propósito, en todo el código, y apareció tres veces
+más. Las tres arregladas.
+
+Conviene escribir la regla de una vez, porque ya no es un caso suelto:
+
+> **Un fallo al preguntar nunca se convierte en una respuesta. Y un fallo no
+> se guarda en memoria.**
+
+### 38.1 · Un Supabase caído echaba a la gente de la página
+
+`dueñoDelPase`, en `app/lib/cuentas.js`, terminaba así:
+
+```js
+const usuario = r.bien && r.cuerpo?.id ? { id: ..., email: ... } : null;
+apuntar(pase, usuario);
+```
+
+Ese `null` sale en dos casos: Supabase contestó «este pase no sirve», o no se
+le pudo preguntar. Y ese `null` viaja hasta `laPuerta`, que contesta **401**.
+
+Acá está lo que lo vuelve grave: un 401, del lado de la pantalla, no muestra
+un error. `siCerraronLaPuerta` en `app/buscador.js` **manda la persona derecho
+a `/entrar`**. O sea que un hipo de Supabase de dos segundos sacaba de la
+carta que estaba leyendo a alguien con la sesión abierta y la suscripción al
+día. Y como el `null` se apuntaba treinta segundos, lo seguía echando aunque
+Supabase ya hubiera vuelto.
+
+Ahora: 401 o 403 de Supabase → el pase no sirve de verdad, se apunta y se
+devuelve `null`. Cualquier otra falla → se tira un error, no se apunta nada, y
+los tres que llaman a esa función contestan **503** «no se pudo verificar la
+sesión», que es la verdad y no echa a nadie.
+
+(Había una prueba que cubría esto y aceptaba `[401, 503]`. Era permisiva y por
+eso tapaba el defecto. Ahora exige 503, y hay otra al lado que exige 401
+cuando Supabase SÍ rechaza el pase — si no, «arreglarlo» devolviendo siempre
+503 dejaría a la gente sin poder volver a entrar nunca.)
+
+### 38.2 · El portero tapaba las rutas de mantenimiento
+
+`/tareas` está en la lista de páginas abiertas del `middleware.js`, con su
+comentario: «tiene su propia clave, y no muestra cartas». Correcto. Pero las
+**dos rutas que esa página llama** —`/api/vectorizar` y `/api/resumir`— no
+estaban.
+
+Entonces, el día que se prenda `EXIGIR_SUSCRIPCION`: la página de tareas
+abre, se aprieta «Empezar», y el portero devuelve 401 antes de que la ruta
+llegue a ejecutarse. Y `app/tareas/page.js` lee `r.status === 401` como **«la
+clave no sirve»**. O sea: un mensaje que manda a buscar durante media hora un
+problema de clave que no existe.
+
+Abrirlas en el portero no afloja nada, porque el portero nunca fue lo que las
+protegía. Las dos: no existen (404) si no está puesta `CLAVE_DE_TAREAS`,
+exigen esa clave en la cabecera `x-clave-de-tareas`, cortan si el pedido viene
+de otro sitio, y no devuelven ni una carta. Quedaron tres pruebas: que las
+tres rutas estén abiertas, que las dos conserven su propia cerradura, y que
+las cuatro que dan cartas NO estén abiertas.
+
+### 38.3 · El que podía volver a partir el corpus en dos
+
+El más caro de los tres, aunque el menos visible.
+
+`cualModeloUsaElCorpus` le pregunta a la base con qué modelo está hecho el
+corpus, y esa respuesta decide con cuál se calculan los vectores nuevos. Si
+dice «no sé», se usa el orden que venga de Gemini, que puede ser **otro
+modelo** — y los vectores de otro modelo caen en un espacio distinto, donde
+las distancias con el resto del corpus no significan nada.
+
+El código era:
+
+```js
+try { ... } catch { /* se sigue sin preferencia */ }
+modeloDelCorpus = { sabido: true, valor };   // ← se apunta TAMBIÉN el fallo
+```
+
+Un corte por tiempo al arrancar una instancia de Vercel quedaba grabado como
+«este corpus no tiene preferencia» **para toda la vida de esa instancia**. Y
+una instancia que vectoriza durante horas iba a escribir miles de vectores con
+el modelo equivocado sin que nada avisara.
+
+Que es exactamente la manera en que el corpus se partió en dos espacios la
+primera vez: 8.758 cartas contra 4.730, parecido cruzado 0,0051, un tercio del
+corpus invisible para la búsqueda, y horas de recalcular para arreglarlo.
+
+Ahora sólo se apunta cuando la base contestó. Que conteste «ninguno» también
+es una respuesta y se apunta; que no se pueda preguntar, no.
+
+### El banco
+
+De 507 a **513 pruebas**. Y las tres veces se hizo lo mismo antes de dar nada
+por bueno: **deshacer el arreglo a propósito y ver fallar la prueba.** Las
+tres fallaron donde tenían que fallar.
