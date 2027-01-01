@@ -23,6 +23,7 @@ import {
   peticiones,
   postJson,
 } from "./servidores_falsos.mjs";
+import { mensajeParaAfuera } from "../app/lib/guardias.js";
 
 let cerrar;
 let buscar, traducir, carta, servicios, guardias;
@@ -131,6 +132,53 @@ describe("las claves no salen nunca", () => {
     }
     // pero sí el código, que es lo que la página sabe traducir a castellano
     assert.match(salio, /Supabase 500/);
+  });
+
+  // EL HUECO (1/1/2027). `mensajeParaAfuera` es la función que arma el texto
+  // que VE EL VISITANTE, y tapaba tres claves por valor exacto: las dos de
+  // Gemini y la de LECTURA de Supabase. Faltaba `SUPABASE_KEY_ESCRITURA`,
+  // que entró el 31/12 y es la única que puede CAMBIAR la base.
+  //
+  // No era un agujero abierto —la forma `sb_secret_…` ya la tapa una de las
+  // expresiones de FORMAS_DE_CLAVE, y servicios.js limpia por valor antes de
+  // tirar el error—, pero sí una inconsistencia con la regla que el propio
+  // proyecto se escribió en `falloDeSupabase`: «LAS DOS CLAVES, NO UNA».
+  //
+  // Y vale la pena por lo que dice el comentario de `limpiarMensaje`: tapar
+  // por valor exacto no depende de que la clave tenga la forma esperada.
+  // Supabase YA cambió de formato una vez (de `eyJ…` a `sb_secret_…`); el día
+  // que cambie otra vez, la red por forma deja de servir y queda sólo ésta.
+  test("mensajeParaAfuera tapa las CUATRO claves, por valor exacto", () => {
+    const antes = {
+      GEMINI_API_KEY: process.env.GEMINI_API_KEY,
+      GEMINI_API_KEY_TAREAS: process.env.GEMINI_API_KEY_TAREAS,
+      SUPABASE_KEY: process.env.SUPABASE_KEY,
+      SUPABASE_KEY_ESCRITURA: process.env.SUPABASE_KEY_ESCRITURA,
+    };
+    // A propósito SIN la forma de ninguna clave conocida (nada de «AIza»,
+    // «eyJ» ni «sb_secret_»): así se prueba la red por VALOR y no la red por
+    // forma, que es justamente la que seguiría andando si el proveedor
+    // cambiara el formato mañana.
+    const inventadas = {
+      GEMINI_API_KEY: "clave-gemini-de-mentira-1111111111",
+      GEMINI_API_KEY_TAREAS: "clave-tareas-de-mentira-2222222222",
+      SUPABASE_KEY: "clave-lectura-de-mentira-3333333333",
+      SUPABASE_KEY_ESCRITURA: "clave-escritura-de-mentira-4444444444",
+    };
+    try {
+      Object.assign(process.env, inventadas);
+      const salio = mensajeParaAfuera(
+        new Error(`se rompió todo usando ${Object.values(inventadas).join(" y ")}`)
+      );
+      for (const [nombre, valor] of Object.entries(inventadas)) {
+        assert.ok(!salio.includes(valor), `se escapó ${nombre} en: ${salio}`);
+      }
+    } finally {
+      for (const [k, v] of Object.entries(antes)) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
+    }
   });
 });
 
